@@ -30,6 +30,18 @@ _MESES = (
 )
 
 
+def _ayuda(termino: str, tip: str) -> str:
+    return (
+        f'<a class="help-link" href="/glossary/?q={escape(termino)}" '
+        f'title="{escape(tip)}">?<span class="sr-only">Ayuda sobre {escape(termino)}</span></a>'
+    )
+
+
+def _mes_vecino(year: int, month: int, delta: int) -> tuple[int, int]:
+    total = year * 12 + (month - 1) + delta
+    return divmod(total, 12)[0], divmod(total, 12)[1] + 1
+
+
 def obtener_rango_mes_en_curso(fecha_ref: date | None = None) -> tuple[date, date]:
     hoy = datetime.now(_TZ).date()
     ref = fecha_ref or hoy
@@ -159,9 +171,9 @@ def _num(valor: float | None, sufijo: str = "") -> str:
     return f"{valor:,.{decimales}f}{sufijo}"
 
 
-def _tarjeta(titulo: str, valor: str, detalle: str = "") -> str:
+def _tarjeta(titulo: str, valor: str, detalle: str = "", ayuda_html: str = "") -> str:
     return (
-        f'<div class="card"><small>{escape(titulo)}</small>'
+        f'<div class="card"><small>{escape(titulo)}{ayuda_html}</small>'
         f"<strong>{escape(valor)}</strong><span>{escape(detalle)}</span></div>"
     )
 
@@ -175,9 +187,23 @@ def _fila(titulo: str, valor: float | None) -> str:
 
 def _render(resumen: dict, inicio: date, fin: date) -> str:
     titulo = f"Novedades · {_MESES[inicio.month - 1]} {inicio.year}"
+    hoy = datetime.now(_TZ).date()
+    prev_y, prev_m = _mes_vecino(inicio.year, inicio.month, -1)
+    next_y, next_m = _mes_vecino(inicio.year, inicio.month, 1)
+    en_mes_actual = (inicio.year, inicio.month) >= (hoy.year, hoy.month)
+    nav_meses = (
+        f'<div class="month-nav">'
+        f'<a class="module-link" href="/news/?year={prev_y}&month={prev_m}">← Mes anterior ({_MESES[prev_m - 1]} {prev_y})</a>'
+        + (
+            '<a class="module-link disabled" aria-disabled="true">Mes siguiente →</a>'
+            if en_mes_actual
+            else f'<a class="module-link" href="/news/?year={next_y}&month={next_m}">Mes siguiente ({_MESES[next_m - 1]} {next_y}) →</a>'
+        )
+        + '</div>'
+    )
 
     if not resumen["disponible"]:
-        cuerpo = '<div class="card">Sin datos M1 para este periodo.</div>'
+        cuerpo = '<div class="card">Sin datos de precio guardados para este periodo. Revisa disponibilidad en <a href="/datalake/">Data Lake</a>.</div>'
     else:
         relativo = resumen["volumen_relativo"]
         tarjetas = "".join((
@@ -186,12 +212,14 @@ def _render(resumen: dict, inicio: date, fin: date) -> str:
             _tarjeta(
                 "Volatilidad (rango diario)",
                 _num(resumen["rango_diario_promedio"]),
-                f"Por vela M1: {_num(resumen['rango_vela_promedio'])}",
+                f"Por vela de 1 min (M1): {_num(resumen['rango_vela_promedio'])}",
+                _ayuda("ATR", "Cuánto se mueve el precio en promedio cada día (ver ATR en el glosario)."),
             ),
             _tarjeta(
                 "Liquidez (volumen diario)",
                 "—" if resumen["volumen_diario_promedio"] is None else f"{resumen['volumen_diario_promedio']:,.0f}",
                 "—" if relativo is None else f"Último día: {relativo:.2f}x el promedio",
+                _ayuda("Volume", "Actividad negociada promedio diaria en el periodo (en Forex/CFD suele ser volumen de ticks)."),
             ),
         ))
         comparativa = resumen["comparativa"]
@@ -203,7 +231,7 @@ def _render(resumen: dict, inicio: date, fin: date) -> str:
                     ("Mínimo", "minimo"),
                     ("Último cierre", "cierre"),
                     ("Volatilidad diaria", "rango_diario_promedio"),
-                    ("Volumen por vela", "volumen_vela_promedio"),
+                    ("Volumen por vela (1 min)", "volumen_vela_promedio"),
                 )
             ) + "</ul>"
             if comparativa
@@ -214,7 +242,8 @@ def _render(resumen: dict, inicio: date, fin: date) -> str:
             f'<div class="card"><small>Sesgo de precio</small>'
             f"<strong>{escape(resumen['etiqueta'])} ({resumen['score']:+.1f})</strong>"
             f'<div class="bar"><i style="left:{(resumen["score"] + 100) / 2:.1f}%"></i></div>'
-            f'<div class="ends"><span>Venta</span><span>Neutral</span><span>Compra</span></div></div>'
+            f'<div class="ends"><span>Venta</span><span>Neutral</span><span>Compra</span></div>'
+            f'<p class="disclaimer">Resumen estadístico pasado; no es asesoría financiera.</p></div>'
             f'<div class="card"><small>Comparativa vs mes anterior</small>{filas}</div>'
         )
 
@@ -224,31 +253,42 @@ def _render(resumen: dict, inicio: date, fin: date) -> str:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{escape(titulo)}</title>
+<link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
+<script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
+<link rel="stylesheet" href="/static/theme.css">
 <style>
-body{{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif}}
-main{{max-width:860px;margin:auto;padding:24px}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}}
-.card{{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:16px;margin-top:12px}}
+.card{{margin-top:12px}}
 .card small,.card strong,.card span{{display:block}}
-.card strong{{font-size:1.5rem;margin:6px 0}}
-small,span,p{{color:#8b949e}}
-.bar{{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,#f85149,#6e7681,#3fb950)}}
-.bar i{{position:absolute;top:-4px;width:4px;height:20px;margin-left:-2px;background:#fff}}
+.card strong{{font-size:1.5rem;margin:6px 0;color:var(--text)}}
+.bar{{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,var(--danger),var(--text-muted),var(--success))}}
+.bar i{{position:absolute;top:-4px;width:4px;height:20px;margin-left:-2px;background:var(--text)}}
 .ends{{display:flex;justify-content:space-between;font-size:.8rem;margin-top:8px}}
 ul{{list-style:none;padding:0;margin:8px 0 0}}
-li{{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #30363d}}
-.up{{color:#3fb950}}
-.down{{color:#f85149}}
-a{{display:inline-block;margin-top:16px;padding:10px 18px;border-radius:8px;background:#238636;color:#fff;text-decoration:none}}
+li{{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)}}
+.up{{color:var(--success)}}
+.down{{color:var(--danger)}}
 </style>
 </head>
 <body>
-<main>
+<header class="topbar">
 <h1>{escape(titulo)}</h1>
-<p>{escape(inicio.isoformat())} → {escape(fin.isoformat())} · {escape(OPERATING_TIMEZONE)}</p>
+<div class="topbar-actions">
+<nav class="topnav" aria-label="Navegación principal">
+<a href="/">Inicio</a>
+<a href="/war-room/">War Room</a>
+<a href="/news/" aria-current="page">Novedades</a>
+<a href="/datalake/">Data Lake</a>
+<a href="/glossary/">Glosario</a>
+</nav>
+<button type="button" class="theme-toggle" data-theme-toggle></button>
+</div>
+</header>
+<main>
+{nav_meses}
+<p title="{escape(OPERATING_TIMEZONE)}">{escape(inicio.isoformat())} → {escape(fin.isoformat())} · Hora Colombia</p>
 {cuerpo}
-<a href="/">Volver</a>
 </main>
+<script src="/static/theme.js" defer></script>
 </body>
 </html>"""
 

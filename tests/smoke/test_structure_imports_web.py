@@ -82,10 +82,22 @@ class StructureImportAndWebTests(unittest.TestCase):
                 self.assertIn(f'href="{href}"', response.text)
         self.assertNotIn('href="/research/"', response.text)
 
-    def test_module_pages_return_html(self) -> None:
-        """Los routers independientes deben responder HTML 200 directamente."""
+    def test_static_theme_assets_served(self) -> None:
+        """Verifica que los activos del tema compartido respondan HTTP 200."""
 
-        for route in ("/war-room/", "/news/", "/datalake/", "/glossary/"):
+        for asset, expected_type in (
+            ("/static/theme.css", "text/css"),
+            ("/static/theme.js", "javascript"),
+        ):
+            with self.subTest(asset=asset):
+                response = self.client.get(asset)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(expected_type, response.headers.get("content-type", ""))
+
+    def test_module_pages_return_html(self) -> None:
+        """Los routers independientes deben responder HTML 200 directamente con el tema."""
+
+        for route in ("/", "/war-room/", "/news/", "/datalake/", "/glossary/"):
             with self.subTest(route=route):
                 response = self.client.get(route, follow_redirects=False)
                 self.assertEqual(response.status_code, 200)
@@ -93,6 +105,9 @@ class StructureImportAndWebTests(unittest.TestCase):
                     "text/html",
                     response.headers.get("content-type", ""),
                 )
+                self.assertIn("/static/theme.css", response.text)
+                self.assertIn("/static/theme.js", response.text)
+                self.assertIn("data-theme-toggle", response.text)
 
     def test_openapi_contains_active_routes(self) -> None:
         """Los routers activos deben quedar registrados dentro de app.py."""

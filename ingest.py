@@ -89,6 +89,10 @@ import argparse
 import logging
 # os aporta variables de entorno, PID, creación exclusiva de archivos, reemplazo atómico y otras operaciones del sistema.
 import os
+# subprocess permite iniciar terminal64.exe automáticamente si MT5 no está abierto.
+import subprocess
+# time_mod gestiona pausas y timeouts de reconexión sin colisionar con datetime.time.
+import time as time_mod
 # threading proporciona un lock en memoria para impedir dos ingestas simultáneas dentro del mismo proceso Python.
 import threading
 # contextlib.suppress permite ignorar de manera explícita un FileNotFoundError durante la limpieza del lock.
@@ -129,6 +133,14 @@ TIPOS_DISPONIBLES: Final[tuple[str, ...]] = ("m1", "m15", "h1", "ticks")
 _LOCK = threading.Lock()
 # Lock persistente en el sistema de archivos para detectar otra instancia del pipeline usando el mismo Data Lake.
 LOCK_FILE: Final[Path] = DATA_LAKE_DIR / ".ingest.lock"
+# Rutas estándar de instalación de MetaTrader 5 en Windows.
+_MT5_STANDARD_PATHS: Final[tuple[Path, ...]] = (
+    Path(r"C:\Program Files\MetaTrader 5\terminal64.exe"),
+    Path(r"C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe"),
+    Path(r"C:\Program Files (x86)\MetaTrader 5\terminal64.exe"),
+)
+_MT5_CONNECT_TIMEOUT_SECONDS: Final[float] = 20.0
+_MT5_CONNECT_POLL_SECONDS: Final[float] = 1.5
 
 # Esquema contractual de barras OHLCV. Obliga tipos, orden de columnas, timezone UTC y ausencia de nulos.
 SCHEMA_BARRAS: Final[pa.Schema] = pa.schema([
@@ -244,17 +256,70 @@ def rango_dia_cot_en_utc(fecha_cot: date | None = None) -> tuple[datetime, datet
     return inicio_cot.astimezone(TZ_UTC), fin_cot.astimezone(TZ_UTC)
 
 
-# Inicializa el puente Python-terminal MT5 y hace visible/selecciona el símbolo configurado.
-# Esta función no inicia sesión por sí sola; usa la cuenta y terminal configurados en MetaTrader 5.
-def _inicializar_mt5() -> None:
-    # initialize() conecta Python con el terminal MT5; False indica que no pudo establecerse el enlace.
-    if not mt5.initialize():
-        # Recupera el código y descripción del último error reportado por la API MT5.
-        codigo, descripcion = mt5.last_error()
-        raise RuntimeError(f"Fallo al inicializar MT5 [{codigo}]: {descripcion}")
+def _buscar_terminal_mt5() -> Path | None:
+    """Resuelve la ruta de ``terminal64.exe`` desde env o rutas estándar de Windows."""
+    env_path = os.getenv("MT5_TERMINAL_PATH", "").strip()
+    if env_path:
+        candidato = Path(env_path)
+        if candidato.is_file():
+            return candidato
+    for ruta in _MT5_STANDARD_PATHS:
+        if ruta.is_file():
+            return ruta
+    return None
+
+
+def _mt5_esta_conectado() -> bool:
+    """Comprueba que el terminal MT5 responda y esté conectado al bróker."""
+    info = mt5.terminal_info()
+    return bool(info is not None and getattr(info, "connected", False))
+
+
+# Inicializa el puente Python-terminal MT5 (arrancándolo si hace falta) y selecciona el símbolo.
+def _inicializar_mt5(
+    *,
+    timeout_seconds: float = _MT5_CONNECT_TIMEOUT_SECONDS,
+    poll_seconds: float = _MT5_CONNECT_POLL_SECONDS,
+) -> None:
+    ruta = _buscar_terminal_mt5()
+    iniciado = mt5.initialize(path=str(ruta)) if ruta is not None else mt5.initialize()
+
+    if not iniciado:
+        if ruta is None:
+            raise RuntimeError(
+                "No se encontró MetaTrader 5 instalado en este equipo. "
+                "Instala MT5 o configura la variable MT5_TERMINAL_PATH."
+            )
+        logger.info("MetaTrader 5 no estaba abierto; iniciando %s", ruta)
+        try:
+            subprocess.Popen([str(ruta)])
+        except OSError as exc:
+            raise RuntimeError(
+                f"No se pudo iniciar MetaTrader 5 desde {ruta}: {exc}"
+            ) from exc
+
+    if not (iniciado and _mt5_esta_conectado()):
+        deadline = time_mod.monotonic() + timeout_seconds
+        while time_mod.monotonic() < deadline:
+            if not iniciado:
+                iniciado = mt5.initialize(path=str(ruta)) if ruta is not None else mt5.initialize()
+            if iniciado and _mt5_esta_conectado():
+                break
+            time_mod.sleep(poll_seconds)
+
+    if not (iniciado and _mt5_esta_conectado()):
+        if iniciado:
+            mt5.shutdown()
+        raise RuntimeError(
+            "MetaTrader 5 se abrió pero no se conectó al bróker. "
+            "Verifica tu sesión y conexión a internet e intenta de nuevo."
+        )
+
     # symbol_select(symbol, True) agrega o activa el símbolo en Observación del Mercado.
     if not mt5.symbol_select(SYMBOL, True):
-        raise RuntimeError(f"MT5 no pudo seleccionar {SYMBOL!r}: {mt5.last_error()}")
+        error = mt5.last_error()
+        mt5.shutdown()
+        raise RuntimeError(f"MT5 no pudo seleccionar {SYMBOL!r}: {error}")
 
 
 # Transforma el array estructurado de copy_rates_range() en un DataFrame con el contrato SCHEMA_BARRAS.

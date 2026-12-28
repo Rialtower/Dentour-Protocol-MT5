@@ -550,8 +550,8 @@ def tabla_zonas(dia: date, sesion: SessionWindow) -> str:
         <thead>
             <tr>
                 <th>Sesión</th>
-                <th>Hora servidor MT5 (EET/EEST)</th>
-                <th>Hora Colombia (COT)</th>
+                <th>Hora servidor MT5 (EET/EEST) <span class="help-link" title="Zona horaria del servidor del broker (Europa/Atenas); cambia con horario de verano.">?</span></th>
+                <th>Hora Colombia</th>
                 <th>Diferencial</th>
             </tr>
         </thead>
@@ -567,12 +567,45 @@ def tabla_zonas(dia: date, sesion: SessionWindow) -> str:
 </div>"""
 
 
+_TIMEFRAME_LABELS: Final[dict[str, str]] = {
+    "h1": "1 hora (H1)",
+    "m15": "15 min (M15)",
+    "m1": "1 min (M1)",
+}
+
+
+def _ayuda_glosario(termino: str, tip: str) -> str:
+    return (
+        f'<a class="help-link" href="/glossary/?q={html.escape(termino)}" '
+        f'title="{html.escape(tip)}">?<span class="sr-only">Ayuda sobre {html.escape(termino)}</span></a>'
+    )
+
+
+def _mensaje_error_amigable(exc: Exception, fecha: str) -> str:
+    """Traduce errores frecuentes a lenguaje claro con un paso sugerido."""
+    if isinstance(exc, FileNotFoundError):
+        return (
+            f"No hay datos descargados para esa fecha ({fecha}). "
+            "Usa el panel 'Descargar datos históricos' arriba para bajarlos."
+        )
+    if isinstance(exc, ValueError):
+        texto = str(exc)
+        bajo = texto.lower()
+        if any(clave in bajo for clave in ("barras", "ticks", "h1, m15 y m1")):
+            return (
+                f"No hay datos suficientes para analizar {fecha} ({texto}). "
+                "Puede ser fin de semana o festivo; intenta otro día hábil."
+            )
+        return texto
+    return f"No se pudo completar el análisis para {fecha}. Revisa los datos e inténtalo de nuevo."
+
+
 # Convierte un DataFrame Pandas en una tarjeta HTML. El título se escapa; el cuerpo proviene de datos calculados internamente.
-def _tabla(pdf: pd.DataFrame, titulo: str) -> str:
+def _tabla(pdf: pd.DataFrame, titulo: str, *, ayuda_html: str = "") -> str:
     # Si no hay filas muestra un mensaje; si existen, redondea y produce una tabla HTML.
     cuerpo = "<p>Sin eventos para los filtros seleccionados.</p>" if pdf.empty else pdf.round(4).to_html(index=False, classes="data")
     # Envuelve título y tabla en una tarjeta visual.
-    return f"<section class='card'><h3>{html.escape(titulo)}</h3>{cuerpo}</section>"
+    return f"<section class='card'><h3>{html.escape(titulo)}{ayuda_html}</h3>{cuerpo}</section>"
 
 
 # Genera una página HTML completa mediante una f-string y la devuelve como respuesta de FastAPI.
@@ -587,10 +620,24 @@ def render(
     session_start: str = "07:00",
     session_end: str = "10:00",
 ) -> HTMLResponse:
-    # Genera las opciones H1/M15/M1 y marca la temporalidad actualmente seleccionada.
-    opciones = "".join(f'<option value="{x}" {"selected" if x == tf else ""}>{x.upper()}</option>' for x in TIMEFRAMES)
+    # Genera las opciones con etiquetas comprensibles y marca la temporalidad seleccionada.
+    opciones = "".join(
+        f'<option value="{x}" {"selected" if x == tf else ""}>{html.escape(_TIMEFRAME_LABELS.get(x, x.upper()))}</option>'
+        for x in TIMEFRAMES
+    )
     # Escapa el mensaje antes de incorporarlo al HTML para impedir que se interprete como etiquetas.
     aviso = f'<div class="msg">{html.escape(mensaje)}</div>' if mensaje else ""
+    # Fecha máxima descargable (ayer COT) para el selector de descarga de datos históricos.
+    ayer_cot = (datetime.now(TZ_COT).date() - timedelta(days=1)).isoformat()
+    try:
+        fecha_ingesta_default = min(fecha, ayer_cot) if date.fromisoformat(fecha) else ayer_cot
+    except ValueError:
+        fecha_ingesta_default = ayer_cot
+    contenido_grafico = (
+        grafico
+        if grafico
+        else '<p class="empty-chart">Elige una fecha y pulsa Analizar para ver el gráfico.</p>'
+    )
     # Intenta crear el contraste horario solo si la fecha tiene formato ISO válido.
     try:
         sesion = resolver_sesion(session_code, session_start, session_end)
@@ -599,6 +646,20 @@ def render(
     except ValueError:
         sesion = SESSION_PRESETS[DEFAULT_SESSION_CODE]
         zona = ""
+    # Sincroniza las horas mostradas con el preset activo (solo se editan en Personalizada).
+    if sesion.code == "custom":
+        start_val, end_val = session_start, session_end
+        resumen_sesion = f"· Personalizada {start_val}–{end_val} (Hora Colombia)"
+        times_class = "session-times"
+    else:
+        start_val = f"{sesion.start:%H:%M}"
+        end_val = f"{sesion.end:%H:%M}"
+        resumen_sesion = (
+            "· Día completo (Hora Colombia)"
+            if sesion.is_full_day
+            else f"· {start_val}–{end_val} (Hora Colombia)"
+        )
+        times_class = "session-times hidden"
     # Devuelve un documento HTML completo con estilos embebidos, formularios, gráfico y tarjetas.
     return HTMLResponse(
     f"""<!doctype html>
@@ -613,50 +674,18 @@ def render(
     <title>DPMT5 Dashboard</title>
 
     <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
+    <script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
+    <link rel="stylesheet" href="/static/theme.css">
 
     <style>
-        :root {{
-            --bg: #09090b;
-            --panel: #18181b;
-            --border: #27272a;
-            --text: #e4e4e7;
-            --text-dim: #a1a1aa;
-            --text-faint: #71717a;
-        }}
-
-        * {{
-            box-sizing: border-box;
-        }}
-
-        body {{
-            background: var(--bg);
-            color: var(--text);
-            font-family: system-ui, -apple-system, sans-serif;
-            margin: 24px;
-            line-height: 1.5;
-        }}
-
-        h2 {{
-            font-weight: 600;
-            letter-spacing: -.01em;
-            margin: 0 0 20px;
-        }}
-
         .control-panel {{
             display: flex;
             flex-direction: column;
             gap: 16px;
-            background: var(--panel);
+            background: var(--surface);
             padding: 18px;
             border: 1px solid var(--border);
-            border-radius: 6px;
-        }}
-
-        .panel {{
-            background: var(--panel);
-            border: 1px solid var(--border);
-            border-radius: 6px;
-            padding: 14px 16px;
+            border-radius: var(--radius);
         }}
 
         .panel-title {{
@@ -665,7 +694,7 @@ def render(
             font-weight: 600;
             letter-spacing: .05em;
             text-transform: uppercase;
-            color: var(--text-faint);
+            color: var(--text-muted);
         }}
 
         .field-row {{
@@ -696,161 +725,41 @@ def render(
             margin: 0;
         }}
 
-        label {{
-            display: grid;
-            gap: 6px;
-            font-size: 13px;
-            color: var(--text-dim);
-        }}
-
-        input,
-        select {{
-            background: #000000;
-            color: var(--text);
-            border: 1px solid var(--border);
-            padding: 9px 12px;
-            border-radius: 6px;
-            font-family: inherit;
-            font-size: 14px;
-            transition: border-color .15s ease;
-        }}
-
-        input:hover,
-        select:hover {{
-            border-color: #3f3f46;
-        }}
-
-        input:focus,
-        select:focus {{
-            outline: none;
-            border-color: #3b82f6;
-        }}
-
-        button {{
-            background: #27272a;
-            color: var(--text);
-            border: 1px solid var(--border);
-            padding: 9px 16px;
-            border-radius: 6px;
-            font-family: inherit;
-            font-size: 14px;
-            cursor: pointer;
-            transition: background .15s ease, border-color .15s ease;
-        }}
-
-        button:hover {{
-            background: #3f3f46;
-            border-color: #52525b;
-        }}
-
-        .primary {{
-            background: #16a34a;
-            border-color: #22c55e;
-        }}
-
-        .primary:hover {{
-            background: #22c55e;
-            border-color: #4ade80;
-        }}
-
-        .msg {{
-            margin: 16px 0;
-            padding: 12px 14px;
-            border: 1px solid #b45309;
-            border-radius: 6px;
-            background: var(--panel);
-            color: var(--text);
-            font-size: 14px;
-        }}
-
-        table {{
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 13px;
-        }}
-
-        th,
-        td {{
-            border: 1px solid var(--border);
-            padding: 9px 10px;
-            text-align: left;
-        }}
-
-        th {{
-            color: var(--text-dim);
-            font-weight: 600;
-            background: var(--bg);
-        }}
-
-        td {{
-            color: var(--text);
-        }}
-
         .tz,
         .card {{
             margin-top: 16px;
-            background: var(--panel);
-            padding: 16px;
-            border: 1px solid var(--border);
-            border-radius: 6px;
-            box-shadow: 0 1px 2px rgba(0, 0, 0, .4);
         }}
 
         .card {{
-            background: rgba(6, 78, 59, 0.35);
-            border-color: rgba(16, 185, 129, 0.30);
+            background: var(--success-soft);
+            border-color: var(--success);
         }}
 
         .tz h3,
         .card h3 {{
-            margin: 0 0 12px;
-            font-size: 14px;
+            font-size: 0.85rem;
             font-weight: 600;
-            color: var(--text-dim);
+            color: var(--text-muted);
             text-transform: uppercase;
             letter-spacing: .03em;
         }}
 
         .svg-container {{
             margin-top: 16px;
-            background: rgba(23, 37, 84, 0.30);
-            border: 1px solid rgba(59, 130, 246, 0.25);
-            border-radius: 6px;
+            background: var(--accent-soft);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
             padding: 12px;
         }}
 
         .cards {{
             display: grid;
-            grid-template-columns:
-                repeat(auto-fit, minmax(360px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
             gap: 16px;
         }}
 
-        .module-link {{
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-
-            min-height: 36px;
-            padding: 0 13px;
-
-            color: var(--text);
-            text-decoration: none;
-
-            background: #27272a;
-            border: 1px solid var(--border);
-            border-radius: 5px;
-
-            box-sizing: border-box;
-            cursor: pointer;
-        }}
-
-        .module-link:hover {{
-            background: #3f3f46;
-        }}
-
         .module-link.war-room {{
-            border-color: #3b82f6;
+            border-color: var(--accent);
         }}
 
         .session-panel {{
@@ -866,51 +775,46 @@ def render(
             font-weight: 600;
             letter-spacing: .05em;
             text-transform: uppercase;
-            color: var(--text-faint);
+            color: var(--text-muted);
         }}
 
         .session-buttons {{ display: flex; gap: 8px; flex-wrap: wrap; }}
-        .session-button.active {{ background: #2563eb; border-color: #3b82f6; }}
+        .session-button.active {{ background: var(--accent); border-color: var(--accent); color: #ffffff; }}
         .session-times {{ display: flex; gap: 10px; flex-wrap: wrap; }}
 
-        .topbar {{
-            position: sticky;
-            top: 0;
-            z-index: 100;
-            margin: -24px -24px 20px -24px;
-            padding: 16px 24px;
-            background: var(--bg);
-            border-bottom: 1px solid var(--border);
-        }}
-
-        .topbar h2 {{
-            font-weight: 600;
-            letter-spacing: -.01em;
-            margin: 0;
-        }}
-
         .panel-ingesta {{
-            background: rgba(69, 26, 3, 0.40);
-            border-color: rgba(217, 119, 6, 0.35);
+            background: var(--warning-soft);
+            border-color: var(--warning);
         }}
 
         .panel-analysis {{
-            background: rgba(23, 37, 84, 0.40);
-            border-color: rgba(59, 130, 246, 0.30);
+            background: var(--accent-soft);
+            border-color: var(--accent);
         }}
     </style>
 </head>
 
 <body>
-    <div class="topbar">
+    <header class="topbar">
         <h2>Dentour Protocol MT5 [Beta version v1.0]</h2>
-    </div>
+        <div class="topbar-actions">
+            <nav class="topnav" aria-label="Navegación principal">
+                <a href="/" aria-current="page">Inicio</a>
+                <a href="/war-room/">War Room</a>
+                <a href="/news/">Novedades</a>
+                <a href="/datalake/">Data Lake</a>
+                <a href="/glossary/">Glosario</a>
+            </nav>
+            <button type="button" class="theme-toggle" data-theme-toggle></button>
+        </div>
+    </header>
+    <main class="container">
 
     <div class="control-panel">
         <section class="panel panel-analysis">
             <p class="panel-title">Análisis</p>
 
-            <form method="post" action="/analizar">
+            <form method="post" action="/analizar" data-loading-form data-loading-text="Cargando…">
                 <div class="field-row">
                     <label>
                         Fecha análisis
@@ -934,99 +838,96 @@ def render(
                     <button type="submit">
                         Analizar
                     </button>
+                    <span class="submit-hint hidden" data-loading-hint aria-live="polite"></span>
                 </div>
 
                 <div class="session-panel">
-                    <span class="session-title">Sesión COT</span>
+                    <span class="session-title">Sesión (Hora Colombia) <span class="session-active-summary" data-session-summary>{html.escape(resumen_sesion)}</span></span>
                     <div class="session-buttons">
-                        <button type="submit" name="session_code" value="asia" class="session-button {'active' if session_code == 'asia' else ''}">Asia</button>
-                        <button type="submit" name="session_code" value="london" class="session-button {'active' if session_code == 'london' else ''}">Londres</button>
-                        <button type="submit" name="session_code" value="new_york" class="session-button {'active' if session_code == 'new_york' else ''}">Nueva York</button>
-                        <button type="submit" name="session_code" value="full_day" class="session-button {'active' if session_code == 'full_day' else ''}">Día completo</button>
-                        <button type="submit" name="session_code" value="custom" class="session-button {'active' if session_code == 'custom' else ''}">Personalizada</button>
+                        <button type="submit" name="session_code" value="asia" data-session-start="19:00" data-session-end="23:00" class="session-button {'active' if session_code == 'asia' else ''}">Asia</button>
+                        <button type="submit" name="session_code" value="london" data-session-start="02:00" data-session-end="05:00" class="session-button {'active' if session_code == 'london' else ''}">Londres</button>
+                        <button type="submit" name="session_code" value="new_york" data-session-start="07:00" data-session-end="10:00" class="session-button {'active' if session_code == 'new_york' else ''}">Nueva York</button>
+                        <button type="submit" name="session_code" value="full_day" data-session-start="00:00" data-session-end="00:00" class="session-button {'active' if session_code == 'full_day' else ''}">Día completo</button>
+                        <button type="submit" name="session_code" value="custom" data-session-start="{html.escape(start_val)}" data-session-end="{html.escape(end_val)}" class="session-button {'active' if session_code == 'custom' else ''}">Personalizada</button>
                     </div>
-                    <div class="session-times">
-                        <label>Inicio COT<input id="session-start" type="time" name="session_start" value="{html.escape(session_start)}" required></label>
-                        <label>Fin COT<input id="session-end" type="time" name="session_end" value="{html.escape(session_end)}" required></label>
+                    <div class="{times_class}" data-session-times>
+                        <label>Inicio (Hora Colombia)<input id="session-start" type="time" name="session_start" value="{html.escape(start_val)}" required></label>
+                        <label>Fin (Hora Colombia)<input id="session-end" type="time" name="session_end" value="{html.escape(end_val)}" required></label>
                     </div>
                 </div>
             </form>
         </section>
 
-        <div class="panel-row">
-            <section class="panel panel-ingesta">
-                <p class="panel-title">Ingesta</p>
+        <section class="panel panel-ingesta">
+            <p class="panel-title">Descargar datos históricos</p>
 
-                <form method="post" action="/ejecutar_ingesta">
+            <form method="post" action="/ejecutar_ingesta" data-loading-form data-loading-text="Descargando…">
+                <div style="width:100%;">
+                    <div class="mode-toggle" role="radiogroup" aria-label="Modo de descarga">
+                        <label><input type="radio" name="ingest_mode" value="single" data-ingest-mode checked> Un día</label>
+                        <label><input type="radio" name="ingest_mode" value="range" data-ingest-mode> Rango de fechas</label>
+                    </div>
+
                     <div class="field-row">
-                        <label>
-                            Fecha ingesta
+                        <div class="field-row" data-ingest-single>
+                            <label>
+                                Fecha
+                                <input
+                                    type="date"
+                                    name="fecha_ingesta"
+                                    value="{html.escape(fecha_ingesta_default)}"
+                                    max="{html.escape(ayer_cot)}"
+                                >
+                            </label>
+                        </div>
 
-                            <input
-                                type="date"
-                                name="fecha_ingesta"
-                                value="{html.escape(fecha)}"
-                            >
-                        </label>
-
-                        <label>
-                            Desde (rango)
-
-                            <input
-                                type="date"
-                                name="start_date"
-                                value=""
-                            >
-                        </label>
-
-                        <label>
-                            Hasta (rango)
-
-                            <input
-                                type="date"
-                                name="end_date"
-                                value=""
-                            >
-                        </label>
+                        <div class="field-row hidden" data-ingest-range>
+                            <label>
+                                Desde
+                                <input
+                                    type="date"
+                                    name="start_date"
+                                    value="{html.escape(ayer_cot)}"
+                                    max="{html.escape(ayer_cot)}"
+                                    disabled
+                                >
+                            </label>
+                            <label>
+                                Hasta
+                                <input
+                                    type="date"
+                                    name="end_date"
+                                    value="{html.escape(ayer_cot)}"
+                                    max="{html.escape(ayer_cot)}"
+                                    disabled
+                                >
+                            </label>
+                        </div>
 
                         <button type="submit" class="primary">
-                            Ejecutar Ingesta
+                            Descargar datos históricos
                         </button>
+                        <span class="submit-hint hidden" data-loading-hint aria-live="polite"></span>
                     </div>
-                </form>
-            </section>
 
-            <section class="panel panel-nav">
-                <p class="panel-title">Módulos</p>
-
-                <div class="nav-links">
-                    <a href="/war-room/" class="module-link war-room">
-                        War Room
-                    </a>
-                    <a href="/news/" class="module-link">
-                        Panel de Novedades
-                    </a>
-                    <a href="/datalake/" class="module-link">
-                        Data Lake
-                    </a>
-                    <a href="/glossary/" class="module-link">
-                        Glosario y Videos
-                    </a>
+                    <p class="helper-text">Solo se pueden descargar días cerrados; hoy estará disponible mañana.</p>
                 </div>
-            </section>
-        </div>
+            </form>
+        </section>
     </div>
 
     {aviso}
     {zona}
 
     <div class="svg-container">
-        {grafico}
+        {contenido_grafico}
     </div>
 
     <div class="cards">
         {tarjetas}
     </div>
+    </main>
+    <script src="/static/theme.js" defer></script>
 </body>
 </html>"""
 )
@@ -1181,9 +1082,29 @@ def analizar(
         # Construye Plotly y lo serializa como fragmento HTML; JavaScript se carga desde CDN.
         figura = construir_figura(base, cvd, matriz, tf, dia, sesion).to_html(full_html=False, include_plotlyjs="cdn")
         # Concatena tres tarjetas: perfil de volumen, Opening Range y barridos de liquidez.
-        tarjetas = (_tabla(clusters_volumen(firmados, sesion), f"POI: Clusters HVN/LVN · {sesion.label}") +
-                     _tabla(metricas_opening_range(m1, base, sesion), "Opening Range y volatilidad") +
-                     _tabla(detectar_barridos(m1, firmados, sesion), "Barridos de liquidez y divergencia CVD"))
+        tarjetas = (
+            _tabla(
+                clusters_volumen(firmados, sesion),
+                f"Zonas de volumen (HVN / LVN) · {sesion.label}",
+                ayuda_html=_ayuda_glosario("HVN", "Nodos de alto (HVN) y bajo volumen (LVN): zonas donde el precio suele frenarse o avanzar rápido."),
+            )
+            + _tabla(
+                metricas_opening_range(m1, base, sesion),
+                "Rango de apertura (OR15 / OR30) y volatilidad",
+                ayuda_html=(
+                    _ayuda_glosario("OR15", "Máximo y mínimo de los primeros 15 o 30 minutos de la sesión.")
+                    + _ayuda_glosario("VWAP", "Precio promedio ponderado por volumen de la sesión.")
+                ),
+            )
+            + _tabla(
+                detectar_barridos(m1, firmados, sesion),
+                "Barridos de liquidez (Sweeps) y divergencia CVD",
+                ayuda_html=(
+                    _ayuda_glosario("Barrido", "Falso rompimiento de un máximo/mínimo reciente seguido de rechazo.")
+                    + _ayuda_glosario("CVD", "Delta acumulado estimado entre volumen comprador y vendedor.")
+                ),
+            )
+        )
         # Entrega la página completa cuando todo el análisis termina correctamente.
         return render(
             fecha, tf, mensaje, figura, tarjetas, session_code, session_start, session_end
@@ -1192,9 +1113,9 @@ def analizar(
     except Exception as exc:
         # Registra el traceback completo del fallo analítico.
         logger.exception("Error analitico")
-        # Muestra el error dentro del dashboard en vez de devolver una página de excepción sin formato.
+        # Muestra un error amigable dentro del dashboard en vez de exponer excepciones crudas.
         return render(
-            fecha, tf, f"Error: {exc}", session_code=session_code,
+            fecha, tf, _mensaje_error_amigable(exc, fecha), session_code=session_code,
             session_start=session_start, session_end=session_end,
         )
 

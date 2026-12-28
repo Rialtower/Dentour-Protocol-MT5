@@ -102,29 +102,42 @@ def ver_estado(timeframe: str | None = Query(None, max_length=10)) -> HTMLRespon
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Data Lake</title>
+<link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
+<script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
+<link rel="stylesheet" href="/static/theme.css">
 <style>
-body{{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif}}
-main{{max-width:960px;margin:auto;padding:24px}}
-nav{{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}}
-a{{padding:8px 14px;border-radius:8px;border:1px solid #30363d;color:#e6edf3;text-decoration:none}}
-a.on,a.back{{background:#238636;border-color:#238636}}
-a.back{{display:inline-block;margin-top:20px}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}}
-.card{{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:16px}}
-.card h3{{margin:0 0 8px}}
-p,span{{color:#8b949e}}
-i{{display:inline-block;min-width:22px;margin:2px;padding:2px 4px;border-radius:4px;font-style:normal;font-size:.75rem;text-align:center}}
-.ok{{background:#1b4721;color:#7ee787}}
-.miss{{background:#4d1f1f;color:#ff9b95}}
+nav.filters{{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}}
+nav.filters a{{padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);text-decoration:none}}
+nav.filters a.on{{background:var(--accent);border-color:var(--accent);color:#fff}}
+i{{display:inline-block;min-width:24px;margin:2px;padding:2px 5px;border-radius:4px;font-style:normal;font-size:.75rem;text-align:center;font-weight:600}}
+.ok{{background:var(--success-soft);color:var(--success);border:1px solid var(--success)}}
+.miss{{background:var(--danger-soft);color:var(--danger);border:1px solid var(--danger)}}
 </style>
 </head>
 <body>
-<main>
+<header class="topbar">
 <h1>Data Lake</h1>
-<nav>{filtros}</nav>
+<div class="topbar-actions">
+<nav class="topnav" aria-label="Navegación principal">
+<a href="/">Inicio</a>
+<a href="/war-room/">War Room</a>
+<a href="/news/">Novedades</a>
+<a href="/datalake/" aria-current="page">Data Lake</a>
+<a href="/glossary/">Glosario</a>
+</nav>
+<button type="button" class="theme-toggle" data-theme-toggle></button>
+</div>
+</header>
+<main>
+<nav class="filters">{filtros}</nav>
+<p class="legend" role="note">
+<span><i class="legend-dot ok" aria-hidden="true"></i><b>Verde</b> = datos guardados</span>
+<span aria-hidden="true">·</span>
+<span><i class="legend-dot miss" aria-hidden="true"></i><b>Rojo</b> = sin archivo (incluye fines de semana y festivos)</span>
+</p>
 <section class="grid">{resumen}</section>
 {detalle}
-<a class="back" href="/">Volver</a>
 </main>
+<script src="/static/theme.js" defer></script>
 </body>
 </html>""")

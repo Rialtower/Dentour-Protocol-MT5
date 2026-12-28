@@ -300,12 +300,44 @@ def construir_figura_mensual(analisis: AnalisisMensual, etiqueta: str) -> str:
     return fig.to_html(full_html=False, include_plotlyjs="cdn")
 
 
+_MESES_ES: Final[tuple[str, ...]] = (
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+)
+_MESES_CORTOS: Final[tuple[str, ...]] = (
+    "ene", "feb", "mar", "abr", "may", "jun",
+    "jul", "ago", "sep", "oct", "nov", "dic",
+)
+
+
+def _ayuda(termino: str, tip: str) -> str:
+    return (
+        f'<a class="help-link" href="/glossary/?q={html.escape(termino)}" '
+        f'title="{escape_tip(tip)}">?<span class="sr-only">Ayuda sobre {html.escape(termino)}</span></a>'
+    )
+
+
+def escape_tip(texto: str) -> str:
+    return html.escape(texto, quote=True)
+
+
+def _formatear_fecha_legible(valor: datetime | None) -> str:
+    if valor is None:
+        return "Sin datos"
+    mes_corto = _MESES_CORTOS[valor.month - 1]
+    return f"{valor.day} {mes_corto} {valor.year}, {valor:%H:%M}"
+
+
 def tabla_analisis(analisis: AnalisisMensual) -> str:
     """Renderiza tablas compactas sin introducir nuevas reglas CSS."""
     if analisis.barras.is_empty():
-        return '<section class="details"><p>Sin barras para análisis mensual.</p></section>'
+        return '<section class="details"><p>Sin datos de velas de 1 min (M1) para el análisis mensual.</p></section>'
+    ayudas_nivel = {
+        "POC proxy": _ayuda("HVN", "Nivel aproximado donde se concentró más volumen en el mes."),
+        "AVWAP final": _ayuda("AVWAP", "Precio promedio ponderado por volumen anclado al inicio del mes."),
+    }
     niveles = "".join(
-        f"<tr><td>{html.escape(nombre)}</td><td>{valor:,.4f}</td></tr>"
+        f"<tr><td>{html.escape(nombre)}{ayudas_nivel.get(nombre, '')}</td><td>{valor:,.4f}</td></tr>"
         for nombre, valor in analisis.niveles.items()
     )
     ultimos = analisis.diarios.tail(10).select("fecha", "open", "high", "low", "close", "atr14", "expansion_atr").to_dicts()
@@ -317,10 +349,13 @@ def tabla_analisis(analisis: AnalisisMensual) -> str:
     sweeps = "".join(
         f"<tr><td>{fila['fecha']}</td><td>{html.escape(fila['tipo'])}</td><td>{fila['precio']:,.4f}</td><td>{fila['close']:,.4f}</td></tr>"
         for fila in sweeps_rows
-    ) or '<tr><td colspan="4">Sin sweeps diarios confirmados.</td></tr>'
-    return f"""<section class="details"><h3>Niveles macro</h3><table><thead><tr><th>Nivel</th><th>Precio</th></tr></thead><tbody>{niveles}</tbody></table></section>
-<section class="details"><h3>Últimos 10 días: ATR y expansión</h3><table><thead><tr><th>Fecha</th><th>Apertura</th><th>Máximo</th><th>Mínimo</th><th>Cierre</th><th>ATR14</th><th>Rango/ATR</th></tr></thead><tbody>{diarios}</tbody></table></section>
-<section class="details"><h3>Sweeps de niveles diarios previos</h3><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Extremo</th><th>Cierre</th></tr></thead><tbody>{sweeps}</tbody></table></section>"""
+    ) or '<tr><td colspan="4">Sin barridos diarios confirmados.</td></tr>'
+    ayuda_atr = _ayuda("ATR", "Promedio del rango diario verdadero de 14 días; mide volatilidad.")
+    ayuda_sweep = _ayuda("Barrido", "El precio rompe un máximo o mínimo previo y cierra de nuevo dentro del rango.")
+    ayuda_avwap = _ayuda("AVWAP", "Precio promedio ponderado por volumen desde el inicio del mes.")
+    return f"""<section class="details"><h3>Niveles clave del mes {ayuda_avwap}</h3><table><thead><tr><th>Nivel</th><th>Precio</th></tr></thead><tbody>{niveles}</tbody></table></section>
+<section class="details"><h3>Últimos 10 días: volatilidad (ATR14) y expansión {ayuda_atr}</h3><table><thead><tr><th>Fecha</th><th>Apertura</th><th>Máximo</th><th>Mínimo</th><th>Cierre</th><th>ATR14</th><th>Rango/ATR</th></tr></thead><tbody>{diarios}</tbody></table></section>
+<section class="details"><h3>Barridos de liquidez diarios (Sweeps) {ayuda_sweep}</h3><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Extremo</th><th>Cierre</th></tr></thead><tbody>{sweeps}</tbody></table></section>"""
 
 
 def crear_periodo_mensual(
@@ -609,14 +644,14 @@ def _selector_periodo(
         (
             f'<option value="{candidate}" '
             f'{"selected" if candidate == month else ""}>'
-            f'{candidate:02d}'
+            f'{_MESES_ES[candidate - 1]}'
             f'</option>'
         )
         for candidate in range(1, 13)
     )
 
     return f"""
-    <form method="get" action="/war-room/" class="selector">
+    <form method="get" action="/war-room/" class="selector" data-loading-form data-loading-text="Cargando…">
     <label>
         Año
         <input type="number" name="year" value="{year}" min="1970" max="9998" required>
@@ -625,7 +660,8 @@ def _selector_periodo(
         Mes
         <select name="month">{opciones_mes}</select>
     </label>
-    <button type="submit">Cargar mes</button>
+    <button type="submit" class="primary">Cargar mes</button>
+    <span class="submit-hint hidden" data-loading-hint aria-live="polite"></span>
 </form>
     """
 
@@ -659,6 +695,9 @@ def render_war_room(
     resumen = ""
 
     if periodo is not None and cobertura is not None:
+        primero_legible = _formatear_fecha_legible(cobertura.primer_timestamp)
+        ultimo_legible = _formatear_fecha_legible(cobertura.ultimo_timestamp)
+        periodo_es = f"{_MESES_ES[periodo.month - 1]} {periodo.year}"
         primero = (
             cobertura.primer_timestamp.isoformat()
             if cobertura.primer_timestamp
@@ -675,20 +714,25 @@ def render_war_room(
 
         resumen = f"""
         <section class="grid">
-    <article><span>Periodo</span><strong>{html.escape(periodo.etiqueta)}</strong></article>
-    <article><span>Archivos M1</span><strong>{archivos}</strong></article>
-    <article><span>Barras M1</span><strong>{cobertura.barras:,}</strong></article>
+    <article><span>Periodo</span><strong>{html.escape(periodo_es)}</strong></article>
+    <article><span>Archivos (1 min)</span><strong>{archivos}</strong></article>
+    <article><span>Velas de 1 min (M1)</span><strong>{cobertura.barras:,}</strong></article>
     <article><span>Días con datos</span><strong>{cobertura.dias_con_datos}/{cobertura.dias_laborables_calendario}</strong></article>
     <article><span>Cobertura calendario</span><strong>{cobertura.porcentaje:.1f}%</strong></article>
-    <article><span>Consulta</span><strong>{consulta_ms:.1f} ms</strong></article>
+    <article><span>Tiempo de carga</span><strong>{consulta_ms:.1f} ms</strong></article>
 </section>
 <section class="details">
-    <p><b>Inicio COT:</b> {periodo.inicio_cot.isoformat()}</p>
-    <p><b>Fin COT exclusivo:</b> {periodo.fin_cot.isoformat()}</p>
-    <p><b>Inicio UTC:</b> {periodo.inicio_utc.isoformat()}</p>
-    <p><b>Fin UTC exclusivo:</b> {periodo.fin_utc.isoformat()}</p>
-    <p><b>Primera barra:</b> {html.escape(primero)}</p>
-    <p><b>Última barra:</b> {html.escape(ultimo)}</p>
+    <p><b>Rango analizado (Hora Colombia):</b> {html.escape(_formatear_fecha_legible(periodo.inicio_cot))} → {html.escape(_formatear_fecha_legible(periodo.fin_cot))}</p>
+    <p><b>Primera vela:</b> {html.escape(primero_legible)} · <b>Última vela:</b> {html.escape(ultimo_legible)}</p>
+    <details class="tech-details">
+        <summary>Ver detalles técnicos</summary>
+        <p><b>Inicio COT (ISO):</b> {periodo.inicio_cot.isoformat()}</p>
+        <p><b>Fin COT exclusivo (ISO):</b> {periodo.fin_cot.isoformat()}</p>
+        <p><b>Inicio UTC (ISO):</b> {periodo.inicio_utc.isoformat()}</p>
+        <p><b>Fin UTC exclusivo (ISO):</b> {periodo.fin_utc.isoformat()}</p>
+        <p><b>Primera barra (ISO):</b> {html.escape(primero)}</p>
+        <p><b>Última barra (ISO):</b> {html.escape(ultimo)}</p>
+    </details>
 </section>
         """
 
@@ -700,156 +744,66 @@ def render_war_room(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>War Room | Dentour Protocol MT5</title>
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
+<script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
+<link rel="stylesheet" href="/static/theme.css">
 <style>
-:root {{
-    --bg: #09090b;
-    --panel: #18181b;
-    --border: #27272a;
-    --text: #e4e4e7;
-    --text-dim: #a1a1aa;
-    --text-faint: #71717a;
-}}
-
-* {{ box-sizing: border-box; }}
-
-body {{ background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; margin: 24px; line-height: 1.5; }}
-
-a, button {{
-    color: var(--text);
-    background: #27272a;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 9px 12px;
-    text-decoration: none;
-    cursor: pointer;
-    font-family: inherit;
-}}
-
-a:hover, button:hover {{ background: #3f3f46; border-color: #52525b; }}
-
 .selector {{
     display: flex;
     gap: 10px;
     align-items: end;
     flex-wrap: wrap;
-    background: rgba(23, 37, 84, 0.40);
-    border: 1px solid rgba(59, 130, 246, 0.30);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent);
     padding: 16px;
-    border-radius: 8px;
-}}
-
-label {{ display: grid; gap: 5px; font-size: 13px; color: var(--text-dim); }}
-
-input, select {{
-    background: #000000;
-    color: var(--text);
-    border: 1px solid var(--border);
-    padding: 9px;
-    border-radius: 5px;
-    font-family: inherit;
+    border-radius: var(--radius);
 }}
 
 .grid {{
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 12px;
     margin-top: 18px;
-    background: rgba(6, 78, 59, 0.35);
-    border: 1px solid rgba(16, 185, 129, 0.30);
-    border-radius: 8px;
+    background: var(--success-soft);
+    border: 1px solid var(--success);
+    border-radius: var(--radius);
     padding: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }}
 
-article, .details, .error {{
-    background: var(--panel);
+article {{
+    background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius);
     padding: 14px;
 }}
 
-article span {{ display: block; color: var(--text-faint); margin-bottom: 8px; }}
-article strong {{ font-size: 1.25rem; color: #3b82f6; }}
+article span {{ display: block; color: var(--text-muted); margin-bottom: 8px; }}
+article strong {{ font-size: 1.25rem; color: var(--accent); }}
 
 .details {{ margin-top: 14px; }}
 .details p {{ margin: 7px 0; }}
-
-.error {{ margin-top: 14px; border-color: #b91c1c; color: #fca5a5; }}
-
-.topbar {{
-    position: sticky;
-    top: 0;
-    z-index: 100;
-    margin: -24px -24px 20px -24px;
-    padding: 16px 24px;
-    background: var(--bg);
-    border-bottom: 1px solid var(--border);
-}}
-
-.topbar h2 {{
-    font-weight: 600;
-    letter-spacing: -.01em;
-    margin: 0;
-}}
-.module-link {{
-    display: inline-flex;
-    align-items: center;
-    padding: 0 13px;
-    min-height: 32px;
-    color: var(--text);
-    text-decoration: none;
-    background: #27272a;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-}}
-.module-link:hover {{
-    color: #fafafa;
-    background: #3f3f46;
-    border-color: #52525b;
-    box-shadow: 0 0 0 1px rgba(161, 161, 170, 0.08);
-}}
-table {{
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 12px;
-    font-size: 14px;
-}}
-
-thead {{
-    background: #27272a;
-}}
-
-th {{
-    text-align: left;
-    padding: 10px 12px;
-    border-bottom: 2px solid #3f3f46;
-    color: #fafafa;
-    font-weight: 600;
-}}
-
-td {{
-    padding: 8px 12px;
-    border-bottom: 1px solid #27272a;
-}}
-
-tbody tr:hover {{
-    background: rgba(59, 130, 246, 0.10);
-}}
-
-tbody tr:nth-child(even) {{
-    background: rgba(255,255,255,0.02);
-}}
+.details table {{ margin-top: 12px; }}
 </style>
 </head>
 <body>
-<div class="topbar">
-    <h2>Dentour Protocol MT5 [Beta version v1.0]</h2>
-    <a href="/" class="module-link">← Dashboard</a>
-</div>
+<header class="topbar">
+    <h2>War Room · Dentour Protocol MT5</h2>
+    <div class="topbar-actions">
+        <nav class="topnav" aria-label="Navegación principal">
+            <a href="/">Inicio</a>
+            <a href="/war-room/" aria-current="page">War Room</a>
+            <a href="/news/">Novedades</a>
+            <a href="/datalake/">Data Lake</a>
+            <a href="/glossary/">Glosario</a>
+        </nav>
+        <button type="button" class="theme-toggle" data-theme-toggle></button>
+    </div>
+</header>
+<main class="container">
 {_selector_periodo(year, month)}
 {aviso}
 {resumen}
 {grafico}
 {analitica_html}
+</main>
+<script src="/static/theme.js" defer></script>
 </body>
 </html>"""
     )

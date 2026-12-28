@@ -52,6 +52,8 @@ def required_project_files() -> tuple[str, ...]:
         "news.py",
         "glossary.py",
         "datalake_status.py",
+        "static/theme.css",
+        "static/theme.js",
         "requirements.txt",
     )
 

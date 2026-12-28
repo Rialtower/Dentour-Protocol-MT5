@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from html import escape
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from fastapi import APIRouter, Query
 from fastapi.responses import HTMLResponse
@@ -141,18 +141,63 @@ def _tarjeta_video(item: dict[str, str]) -> str:
 
 
 @router.get("/", response_class=HTMLResponse)
-def ver_glosario(q: str | None = Query(None, max_length=100)) -> HTMLResponse:
+def ver_glosario(
+    q: str | None = Query(None, max_length=100),
+    cat: str | None = Query(None, max_length=40),
+) -> HTMLResponse:
     consulta = (q or "").strip()
+    categoria = (cat or "").strip()
     filtro = _normalizar(consulta)
+    filtro_cat = _normalizar(categoria)
+
+    categorias = list(dict.fromkeys(t["category"] for t in GLOSSARY_TERMS))
+
+    def _href_cat(valor: str) -> str:
+        params: dict[str, str] = {}
+        if consulta:
+            params["q"] = consulta
+        if valor:
+            params["cat"] = valor
+        return f"/glossary/?{urlencode(params)}" if params else "/glossary/"
+
+    chips = "".join(
+        f'<a class="{"on" if _normalizar(valor) == filtro_cat else ""}" href="{escape(_href_cat(valor))}">'
+        f'{escape(valor or "Todas")}</a>'
+        for valor in ("", *categorias)
+    )
+
     terminos = [
         t for t in GLOSSARY_TERMS
-        if filtro in _normalizar(t["term"]) or filtro in _normalizar(t["description"])
+        if (not filtro or filtro in _normalizar(t["term"]) or filtro in _normalizar(t["description"]))
+        and (not filtro_cat or _normalizar(t["category"]) == filtro_cat)
     ]
     tarjetas = (
         "".join(map(_tarjeta_termino, terminos))
-        or f"<p>Sin resultados para “{escape(consulta)}”.</p>"
+        or f"<p>Sin resultados para “{escape(consulta or categoria)}”.</p>"
     )
-    videos = "".join(map(_tarjeta_video, YOUTUBE_VIDEOS))
+    limpiar_html = (
+        '<a class="module-link" href="/glossary/">Limpiar búsqueda</a>'
+        if (consulta or categoria)
+        else ""
+    )
+    input_cat = (
+        f'<input type="hidden" name="cat" value="{escape(categoria)}">'
+        if categoria
+        else ""
+    )
+
+    publicados = [v for v in YOUTUBE_VIDEOS if _embed_url(v["url"]) is not None]
+    pendientes = [v for v in YOUTUBE_VIDEOS if _embed_url(v["url"]) is None]
+    videos_html = ""
+    if publicados:
+        videos_html += f'<h2>Videos</h2><section class="grid">{"".join(map(_tarjeta_video, publicados))}</section>'
+    if pendientes:
+        videos_html += (
+            f'<details class="tech-details" style="margin-top:20px">'
+            f'<summary>Videos pendientes ({len(pendientes)})</summary>'
+            f'<section class="grid">{"".join(map(_tarjeta_video, pendientes))}</section>'
+            f'</details>'
+        )
 
     return HTMLResponse(f"""<!doctype html>
 <html lang="es">
@@ -160,32 +205,43 @@ def ver_glosario(q: str | None = Query(None, max_length=100)) -> HTMLResponse:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Glosario</title>
+<link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
+<script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
+<link rel="stylesheet" href="/static/theme.css">
 <style>
-body{{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif}}
-main{{max-width:960px;margin:auto;padding:24px}}
-form{{display:flex;gap:8px;margin-bottom:16px}}
-input{{flex:1;min-width:0;padding:10px;border-radius:8px;border:1px solid #30363d;background:#161b22;color:#e6edf3}}
-button,.back{{padding:10px 18px;border:0;border-radius:8px;background:#238636;color:#fff;text-decoration:none;cursor:pointer}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}}
-.card{{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:16px}}
+form{{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}}
+input[type="search"]{{flex:1;min-width:200px}}
+.grid{{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}}
 .card h3{{margin:6px 0}}
-small,p{{color:#8b949e}}
 iframe,.empty{{width:100%;aspect-ratio:16/9;border:0;border-radius:8px}}
-.empty{{display:grid;place-items:center;background:#0d1117;color:#8b949e}}
-.back{{display:inline-block;margin-top:20px}}
+.empty{{display:grid;place-items:center;background:var(--surface-2);color:var(--text-muted);border:1px dashed var(--border)}}
 </style>
 </head>
 <body>
+<header class="topbar">
+<h1>Glosario y Videos</h1>
+<div class="topbar-actions">
+<nav class="topnav" aria-label="Navegación principal">
+<a href="/">Inicio</a>
+<a href="/war-room/">War Room</a>
+<a href="/news/">Novedades</a>
+<a href="/datalake/">Data Lake</a>
+<a href="/glossary/" aria-current="page">Glosario</a>
+</nav>
+<button type="button" class="theme-toggle" data-theme-toggle></button>
+</div>
+</header>
 <main>
-<h1>Glosario</h1>
 <form method="get" action="/glossary/">
+{input_cat}
 <input type="search" name="q" value="{escape(consulta)}" maxlength="100" placeholder="Buscar término…">
-<button type="submit">Buscar</button>
+<button type="submit" class="primary">Buscar</button>
+{limpiar_html}
 </form>
+<nav class="chip-bar" aria-label="Filtrar por categoría">{chips}</nav>
 <section class="grid">{tarjetas}</section>
-<h2>Videos</h2>
-<section class="grid">{videos}</section>
-<a class="back" href="/">Volver</a>
+{videos_html}
 </main>
+<script src="/static/theme.js" defer></script>
 </body>
 </html>""")

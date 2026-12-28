@@ -86,7 +86,6 @@ import logging
 # Permite leer variables de entorno, usadas aquí para configurar rutas sin modificar el código.
 import os
 # Tipos temporales: date representa un día, datetime un instante con fecha/hora y time una hora del día.
-from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 # Path construye y valida rutas de archivos de forma portable y más segura que concatenar cadenas.
 from pathlib import Path
@@ -107,8 +106,6 @@ import polars as pl
 import plotly.graph_objects as go
 # FastAPI crea la aplicación web; Form declara valores recibidos desde formularios HTML.
 from fastapi import FastAPI, Form
-# Importación duplicada: no rompe la aplicación, pero es redundante y puede eliminarse en una refactorización.
-from fastapi import FastAPI
 # StaticFiles publica archivos locales como favicon, CSS o JavaScript bajo una ruta HTTP.
 from fastapi.staticfiles import StaticFiles
 # HTMLResponse devuelve HTML; RedirectResponse ordena al navegador visitar otra URL.
@@ -118,9 +115,17 @@ from plotly.subplots import make_subplots
 # Integra app.py con ingest.py. La conexión directa a MetaTrader 5 ocurre en ingest.py, no en este archivo.
 from ingest import ejecutar_pipeline, rango_dia_cot_en_utc
 
-# uso de router para redirigir a la ruta del war room, donde se realizan analisis mensuales y el modulo de investigacion.
+# Routers de los módulos independientes.
 from warroom import router as warroom_router
-from research.api import router as research_router
+from news import router as news_router
+from glossary import router as glossary_router
+from datalake_status import router as datalake_router
+from sessions import (
+    DEFAULT_SESSION_CODE,
+    SESSION_PRESETS,
+    SessionWindow,
+    resolve_session as resolver_sesion,
+)
 
 #---------------------------------------------------------------------------------------
 
@@ -132,9 +137,17 @@ app = FastAPI(
     description="Analytics & Data Lake for MetaTrader 5",
     version="0.5.0" 
     )
-# Incluye el router de warroom, que contiene rutas adicionales para análisis mensuales y el módulo de investigación.
+# Incluye los routers de los módulos independientes.
 app.include_router(warroom_router)
-app.include_router(research_router)
+app.include_router(news_router)
+app.include_router(glossary_router)
+app.include_router(datalake_router)
+# Mantiene /news/ como enlace público y lo dirige al prefijo expuesto por el router de novedades.
+@app.get("/news/", include_in_schema=False)
+def news_home() -> RedirectResponse:
+    return RedirectResponse("/novedades/", status_code=307)
+
+
 # Expone el directorio local ./static en la URL /static. El directorio debe existir al arrancar.
 app.mount("/static", StaticFiles(directory="static"), name="static")
 # Raíz del Data Lake. Puede sobreescribirse con DATA_LAKE_DIR; si no existe, usa ./data_lake relativo al directorio de ejecución.
@@ -147,70 +160,6 @@ TZ_COT: Final[ZoneInfo] = ZoneInfo("America/Bogota")
 TZ_BROKER: Final[ZoneInfo] = ZoneInfo("Europe/Athens")  # EET/EEST con DST real
 # Lista cerrada de temporalidades aceptadas. También define el orden H1, M15 y M1 usado más adelante.
 TIMEFRAMES: Final[tuple[str, ...]] = ("h1", "m15", "m1")
-
-
-@dataclass(frozen=True, slots=True)
-class SessionWindow:
-    """Ventana horaria operativa expresada en America/Bogota."""
-
-    code: str
-    name: str
-    start: time
-    end: time
-
-    @property
-    def is_full_day(self) -> bool:
-        return self.code == "full_day"
-
-    @property
-    def crosses_midnight(self) -> bool:
-        return not self.is_full_day and self.end <= self.start
-
-    @property
-    def label(self) -> str:
-        if self.is_full_day:
-            return "Día completo COT"
-        return f"{self.name} ({self.start:%H:%M}-{self.end:%H:%M} COT)"
-
-
-SESSION_PRESETS: Final[dict[str, SessionWindow]] = {
-    "new_york": SessionWindow("new_york", "Nueva York", time(7), time(10)),
-    "london": SessionWindow("london", "Londres", time(2), time(5)),
-    "asia": SessionWindow("asia", "Asia", time(19), time(23)),
-    "full_day": SessionWindow("full_day", "Día completo", time(0), time(0)),
-}
-DEFAULT_SESSION_CODE: Final[str] = "new_york"
-
-
-def _parse_hora(valor: str) -> time:
-    """Convierte HH:MM en time y rechaza formatos ambiguos."""
-
-    try:
-        return time.fromisoformat(valor)
-    except (TypeError, ValueError) as exc:
-        raise ValueError("La hora debe usar el formato HH:MM.") from exc
-
-
-def resolver_sesion(
-    session_code: str,
-    session_start: str,
-    session_end: str,
-) -> SessionWindow:
-    """Resuelve un preset o una ventana personalizada."""
-
-    if session_code == "custom":
-        inicio = _parse_hora(session_start)
-        fin = _parse_hora(session_end)
-        if inicio == fin:
-            raise ValueError(
-                "En una sesión personalizada la hora inicial y final no pueden ser iguales."
-            )
-        return SessionWindow("custom", "Personalizada", inicio, fin)
-
-    try:
-        return SESSION_PRESETS[session_code]
-    except KeyError as exc:
-        raise ValueError(f"Sesión desconocida: {session_code}") from exc
 
 
 # Abre una conexión DuckDB y fija límites de ejecución para las consultas analíticas.
@@ -1053,8 +1002,14 @@ def render(
                     <a href="/war-room/" class="module-link war-room">
                         War Room
                     </a>
-                    <a href="/research/" class="module-link research">
-                        Laboratorio de Investigación
+                    <a href="/news/" class="module-link">
+                        Panel de Novedades
+                    </a>
+                    <a href="/datalake/" class="module-link">
+                        Data Lake
+                    </a>
+                    <a href="/glossary/" class="module-link">
+                        Glosario y Videos
                     </a>
                 </div>
             </section>
@@ -1109,9 +1064,18 @@ def ejecutar_ingesta_ui(fecha_ingesta: str | None = Form(None)):
 # Registra la página GET de resultados utilizada tras la redirección.
 @app.get("/resultado", response_class=HTMLResponse)
 # Ruta GET usada después de la redirección POST/Redirect/GET para evitar repetir una ingesta al refrescar el navegador.
-def resultado(fecha: str, tf: str = "m15", mensaje: str = "") -> HTMLResponse:
+def resultado(
+    fecha: str,
+    tf: str = "m15",
+    mensaje: str = "",
+    session_code: str = DEFAULT_SESSION_CODE,
+    session_start: str = "07:00",
+    session_end: str = "10:00",
+) -> HTMLResponse:
     # Delega todo el procesamiento en la función orquestadora.
-    return analizar(fecha, tf, mensaje)
+    return analizar(
+        fecha, tf, mensaje, session_code, session_start, session_end
+    )
 
 
 # Registra el envío POST del formulario de análisis.

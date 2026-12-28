@@ -1,11 +1,10 @@
-"""Pruebas de humo de estructura, imports, Jinja2 y FastAPI."""
+"""Pruebas de humo de estructura, imports, recursos estáticos y FastAPI."""
 
 from __future__ import annotations
 
 # Importación dinámica para comprobar módulos sin duplicar sentencias import.
 import importlib
 import unittest
-from pathlib import Path
 
 # TestClient ejecuta rutas ASGI sin iniciar un servidor Uvicorn real.
 from fastapi.testclient import TestClient
@@ -16,17 +15,10 @@ from tests.helpers import project_root, required_project_files
 
 MODULES = (
     "sessions",
-    "research.contracts",
-    "research.data_access",
-    "research.features",
-    "research.targets",
-    "research.dataset",
-    "research.baselines",
-    "research.validation",
-    "research.models",
-    "research.evaluation",
-    "research.api",
     "warroom",
+    "news",
+    "glossary",
+    "datalake_status",
     "app",
 )
 
@@ -66,27 +58,18 @@ class StructureImportAndWebTests(unittest.TestCase):
             with self.subTest(module=module_name):
                 importlib.import_module(module_name)
 
-    def test_research_template_is_complete(self) -> None:
-        """Evita repetir el error de una plantilla inexistente o vacía."""
+    def test_static_favicon_exists(self) -> None:
+        """Verifica que el recurso estático principal esté disponible."""
 
-        path = (
-            project_root()
-            / "research"
-            / "templates"
-            / "research_home.html"
-        )
+        path = project_root() / "static" / "favicon.ico"
         self.assertTrue(
             path.is_file(),
-            f"No existe la plantilla: {path}",
+            f"No existe el recurso estático: {path}",
         )
-
-        text = path.read_text(encoding="utf-8")
-        self.assertGreater(len(text.strip()), 500)
-        self.assertIn("Research Lab", text)
-        self.assertIn("session_code", text)
+        self.assertGreater(path.stat().st_size, 0)
 
     def test_dashboard_returns_html(self) -> None:
-        """La ruta principal debe responder HTML 200."""
+        """La ruta principal debe responder HTML 200 con enlaces a los módulos."""
 
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
@@ -94,24 +77,35 @@ class StructureImportAndWebTests(unittest.TestCase):
             "text/html",
             response.headers.get("content-type", ""),
         )
+        for href in ("/war-room/", "/news/", "/datalake/", "/glossary/"):
+            with self.subTest(href=href):
+                self.assertIn(f'href="{href}"', response.text)
+        self.assertNotIn('href="/research/"', response.text)
 
-    def test_research_home_returns_controls(self) -> None:
-        """Research debe presentar controles, no una página vacía."""
+    def test_module_pages_return_html(self) -> None:
+        """Los routers independientes deben responder HTML 200."""
 
-        response = self.client.get("/research/")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("Research Lab", response.text)
-        self.assertIn("Validar Research", response.text)
+        for route in ("/war-room/", "/news/", "/novedades/", "/datalake/", "/glossary/"):
+            with self.subTest(route=route):
+                response = self.client.get(route)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(
+                    "text/html",
+                    response.headers.get("content-type", ""),
+                )
 
-    def test_openapi_contains_research_routes(self) -> None:
-        """Los routers deben quedar registrados dentro de app.py."""
+    def test_openapi_contains_active_routes(self) -> None:
+        """Los routers activos deben quedar registrados dentro de app.py."""
 
         response = self.client.get("/openapi.json")
         self.assertEqual(response.status_code, 200)
 
         paths = response.json()["paths"]
-        self.assertIn("/research/", paths)
-        self.assertIn("/research/analyze", paths)
+        for expected in ("/", "/analizar", "/resultado", "/war-room/", "/novedades/", "/datalake/", "/glossary/"):
+            with self.subTest(path=expected):
+                self.assertIn(expected, paths)
+        self.assertNotIn("/research/", paths)
+        self.assertNotIn("/research/analyze", paths)
 
 
 if __name__ == "__main__":

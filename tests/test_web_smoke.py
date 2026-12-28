@@ -23,10 +23,22 @@ class WebSmokeTests(unittest.TestCase):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
 
-    def test_research_route(self) -> None:
+    def test_module_routes(self) -> None:
+        for route, text in (
+            ("/war-room/", "War Room"),
+            ("/news/", "Novedades"),
+            ("/novedades/", "Novedades"),
+            ("/datalake/", "Data Lake"),
+            ("/glossary/", "Glosario"),
+        ):
+            with self.subTest(route=route):
+                response = self.client.get(route)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(text, response.text)
+
+    def test_removed_research_route_returns_404(self) -> None:
         response = self.client.get("/research/")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("Research Lab", response.text)
+        self.assertEqual(response.status_code, 404)
 
     def test_openapi_route(self) -> None:
         response = self.client.get("/docs")

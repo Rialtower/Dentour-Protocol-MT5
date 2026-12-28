@@ -16,18 +16,26 @@ class WebRouteSmokeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.headers.get("content-type", ""))
 
-    def test_research_home_returns_controls(self) -> None:
-        response = self.client.get("/research/")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("Research Lab", response.text)
-        self.assertIn("Validar Research", response.text)
+    def test_news_redirect_and_module_routes(self) -> None:
+        redirect = self.client.get("/news/", follow_redirects=False)
+        self.assertEqual(redirect.status_code, 307)
+        self.assertEqual(redirect.headers.get("location"), "/novedades/")
 
-    def test_openapi_schema_contains_research_route(self) -> None:
+        for route in ("/war-room/", "/novedades/", "/datalake/", "/glossary/"):
+            with self.subTest(route=route):
+                response = self.client.get(route)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("text/html", response.headers.get("content-type", ""))
+
+    def test_openapi_schema_contains_active_routes(self) -> None:
         response = self.client.get("/openapi.json")
         self.assertEqual(response.status_code, 200)
         paths = response.json()["paths"]
-        self.assertIn("/research/", paths)
-        self.assertIn("/research/analyze", paths)
+        for expected in ("/war-room/", "/novedades/", "/datalake/", "/glossary/"):
+            with self.subTest(path=expected):
+                self.assertIn(expected, paths)
+        self.assertNotIn("/research/", paths)
+        self.assertNotIn("/research/analyze", paths)
 
 
 if __name__ == "__main__":

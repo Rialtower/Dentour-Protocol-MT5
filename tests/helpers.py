@@ -49,19 +49,10 @@ def required_project_files() -> tuple[str, ...]:
         "ingest.py",
         "warroom.py",
         "sessions.py",
+        "news.py",
+        "glossary.py",
+        "datalake_status.py",
         "requirements.txt",
-        "research/__init__.py",
-        "research/api.py",
-        "research/contracts.py",
-        "research/data_access.py",
-        "research/features.py",
-        "research/targets.py",
-        "research/dataset.py",
-        "research/baselines.py",
-        "research/validation.py",
-        "research/models.py",
-        "research/evaluation.py",
-        "research/templates/research_home.html",
     )
 
 

@@ -7,17 +7,10 @@ from pathlib import Path
 
 MODULES = (
     "sessions",
-    "research.contracts",
-    "research.data_access",
-    "research.features",
-    "research.targets",
-    "research.dataset",
-    "research.baselines",
-    "research.validation",
-    "research.models",
-    "research.evaluation",
-    "research.api",
     "warroom",
+    "news",
+    "glossary",
+    "datalake_status",
     "app",
 )
 
@@ -28,13 +21,10 @@ class ImportAndTemplateTests(unittest.TestCase):
             with self.subTest(module=module_name):
                 importlib.import_module(module_name)
 
-    def test_research_template_exists_and_is_not_empty(self) -> None:
-        path = Path(__file__).resolve().parents[2] / "research" / "templates" / "research_home.html"
-        self.assertTrue(path.is_file(), f"No existe la plantilla: {path}")
-        text = path.read_text(encoding="utf-8")
-        self.assertGreater(len(text.strip()), 500)
-        self.assertIn("Research Lab", text)
-        self.assertIn("session_code", text)
+    def test_static_favicon_exists(self) -> None:
+        path = Path(__file__).resolve().parents[2] / "static" / "favicon.ico"
+        self.assertTrue(path.is_file(), f"No existe el recurso estático: {path}")
+        self.assertGreater(path.stat().st_size, 0)
 
 
 if __name__ == "__main__":

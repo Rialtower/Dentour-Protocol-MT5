@@ -36,7 +36,7 @@ FRONTERAS ARQUITECTÓNICAS
 -------------------------
 - app.py no descarga datos desde MetaTrader 5 directamente.
 - ingest.py es la única frontera con el terminal MT5.
-- War Room y Research se integran mediante APIRouter.
+- War Room, News, Glossary y Data Lake se integran mediante APIRouter.
 - El Data Lake es la fuente histórica de verdad.
 - Las consultas usan intervalos semiabiertos [inicio, fin).
 
@@ -55,11 +55,6 @@ El archivo puede estudiarse en este orden:
 
 DEUDA TÉCNICA DOCUMENTADA
 -------------------------
-- FastAPI aparece importado dos veces. Es redundante, aunque no cambia el
-  comportamiento.
-- Este archivo conserva una implementación local de SessionWindow y presets.
-  La arquitectura actual dispone de sessions.py como contrato compartido. Una
-  refactorización posterior debe importar ese contrato en lugar de duplicarlo.
 - El HTML y CSS están embebidos en Python. A medida que la interfaz crezca,
   conviene migrarlos a plantillas Jinja2 y archivos static/css y static/js.
 - Algunas funciones analíticas mezclan cálculo, presentación y nombres de
@@ -113,7 +108,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 # Crea una figura Plotly con varios paneles que comparten el eje temporal.
 from plotly.subplots import make_subplots
 # Integra app.py con ingest.py. La conexión directa a MetaTrader 5 ocurre en ingest.py, no en este archivo.
-from ingest import ejecutar_pipeline, rango_dia_cot_en_utc
+from ingest import ejecutar_pipeline, rango_dia_cot_en_utc, resolver_rango_fechas_cot
 
 # Routers de los módulos independientes.
 from warroom import router as warroom_router
@@ -142,11 +137,6 @@ app.include_router(warroom_router)
 app.include_router(news_router)
 app.include_router(glossary_router)
 app.include_router(datalake_router)
-# Mantiene /news/ como enlace público y lo dirige al prefijo expuesto por el router de novedades.
-@app.get("/news/", include_in_schema=False)
-def news_home() -> RedirectResponse:
-    return RedirectResponse("/novedades/", status_code=307)
-
 
 # Expone el directorio local ./static en la URL /static. El directorio debe existir al arrancar.
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -863,15 +853,6 @@ def render(
             border-color: #3b82f6;
         }}
 
-        .module-link.research {{
-            background: #6d28d9;
-            border-color: #8b5cf6;
-        }}
-
-        .module-link.research:hover {{
-            background: #7c3aed;
-        }}
-
         .session-panel {{
             width: 100%;
             display: grid;
@@ -988,6 +969,26 @@ def render(
                             >
                         </label>
 
+                        <label>
+                            Desde (rango)
+
+                            <input
+                                type="date"
+                                name="start_date"
+                                value=""
+                            >
+                        </label>
+
+                        <label>
+                            Hasta (rango)
+
+                            <input
+                                type="date"
+                                name="end_date"
+                                value=""
+                            >
+                        </label>
+
                         <button type="submit" class="primary">
                             Ejecutar Ingesta
                         </button>
@@ -1043,22 +1044,45 @@ def home() -> HTMLResponse:
 @app.post("/ejecutar_ingesta", response_class=HTMLResponse)
 # Ruta POST que recibe una fecha del formulario, ejecuta el pipeline de ingest.py y redirige al resultado.
 # Aquí se activa indirectamente MetaTrader 5: `ejecutar_pipeline` es quien debe inicializar, consultar y cerrar MT5.
-def ejecutar_ingesta_ui(fecha_ingesta: str | None = Form(None)):
+def ejecutar_ingesta_ui(
+    fecha_ingesta: str | None = Form(None),
+    start_date: str | None = Form(None),
+    end_date: str | None = Form(None),
+):
     try:
-        # Interpreta la fecha enviada o usa el día actual en COT si el campo llegó vacío.
-        seleccionada = date.fromisoformat(fecha_ingesta) if fecha_ingesta else datetime.now(TZ_COT).date()
-        # Llama al pipeline externo que interactúa con MT5 y escribe los Parquet del día.
-        ejecutar_pipeline(fecha=seleccionada)
-        # Empaqueta fecha, temporalidad y mensaje en la URL de resultado.
-        query = urlencode({"fecha": seleccionada.isoformat(), "tf": "m15", "mensaje": "Ingesta completada."})
+        inicio_limpio = start_date.strip() if start_date else None
+        fin_limpio = end_date.strip() if end_date else None
+        fecha_limpia = fecha_ingesta.strip() if fecha_ingesta else None
+
+        if inicio_limpio or fin_limpio:
+            rango_inicio, rango_fin = resolver_rango_fechas_cot(
+                start_date=inicio_limpio,
+                end_date=fin_limpio,
+            )
+            ejecutar_pipeline(start_date=rango_inicio, end_date=rango_fin)
+            mensaje = (
+                f"Ingesta completada ({rango_inicio.isoformat()})."
+                if rango_inicio == rango_fin
+                else f"Ingesta completada ({rango_inicio.isoformat()} a {rango_fin.isoformat()})."
+            )
+            query = urlencode({"fecha": rango_fin.isoformat(), "tf": "m15", "mensaje": mensaje})
+        else:
+            rango_inicio, _ = resolver_rango_fechas_cot(fecha=fecha_limpia)
+            ejecutar_pipeline(fecha=rango_inicio)
+            query = urlencode({"fecha": rango_inicio.isoformat(), "tf": "m15", "mensaje": "Ingesta completada."})
         # Responde 303 See Other para que el navegador haga un GET y no repita el POST al refrescar.
         return RedirectResponse(f"/resultado?{query}", status_code=303)
     # Captura fallos operativos para mostrar una respuesta útil; el detalle completo también se registra.
     except Exception as exc:
         # Registra mensaje y traceback de la excepción de ingesta.
         logger.exception("Fallo de ingesta")
+        fecha_fallback = (
+            (end_date or "").strip()
+            or (fecha_ingesta or "").strip()
+            or (datetime.now(TZ_COT).date() - timedelta(days=1)).isoformat()
+        )
         # Vuelve al dashboard con el error visible y valores predeterminados seguros.
-        return render(fecha_ingesta or date.today().isoformat(), "m15", f"Fallo de ingesta: {exc}")
+        return render(fecha_fallback, "m15", f"Fallo de ingesta: {exc}")
 
 
 # Registra la página GET de resultados utilizada tras la redirección.

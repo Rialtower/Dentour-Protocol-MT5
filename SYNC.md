@@ -36,11 +36,10 @@ Regla de sincronización: antes de proponer o editar código, los tres agentes d
 - **Rutas web activas (verificadas con FastAPI `TestClient`):**
   - `GET /` — Dashboard diario (`app.py`).
   - `POST /analizar` — Análisis diario por fecha, temporalidad y sesión (`app.py`).
-  - `POST /ejecutar_ingesta` — Ejecuta `ingest.ejecutar_pipeline` y redirige (`303`) a `/resultado`.
+  - `POST /ejecutar_ingesta` — Ejecuta `ingest.ejecutar_pipeline` (fecha única o rango `start_date`/`end_date`, rechazando el día COT en curso y fechas futuras) y redirige (`303`) a `/resultado`.
   - `GET /resultado` — Resultado tras ingesta; propaga `session_code`, `session_start` y `session_end` (`app.py`).
   - `GET /war-room/` — Analítica mensual cerrada sobre M1 (`warroom.py`).
-  - `GET /news/` — Redirect `307` (`include_in_schema=False`) hacia `/novedades/` (`app.py`).
-  - `GET /novedades/` — Panel de novedades del mes en curso y comparativa vs mes previo (`news.py`).
+  - `GET /news/` — Panel de novedades del mes en curso y comparativa vs mes previo (`news.py`, ruta directa unificada y visible en OpenAPI).
   - `GET /datalake/` — Estado del Data Lake por temporalidad y mes con días almacenados/faltantes (`datalake_status.py`).
   - `GET /glossary/` — Glosario buscable de términos y embeds de YouTube (`glossary.py`; actualmente con placeholders `REEMPLAZAR_1/2/3`).
   - `GET /docs`, `GET /openapi.json`, `/static/*` — Documentación OpenAPI y recursos estáticos.
@@ -50,11 +49,11 @@ Regla de sincronización: antes de proponer o editar código, los tres agentes d
 ## 3. Mapa de archivos clave
 
 ### Raíz
-- `app.py` — Instancia FastAPI principal (`/`, `/analizar`, `/ejecutar_ingesta`, `/resultado`), redirect `/news/` → `/novedades/`, incluye routers de `warroom.py`, `news.py`, `glossary.py` y `datalake_status.py`, reutiliza `sessions.py` y monta `/static`. *(Deuda menor pendiente: importa `ingest.py` en top-level, conserva CSS `.module-link.research` sin uso y docstrings/comentarios que mencionan `Research` y código ya migrado.)*
-- `ingest.py` — Única frontera con MetaTrader 5. Convierte día COT a UTC, gestiona locks en memoria y archivo (`.ingest.lock`), normaliza barras/ticks, valida esquemas Arrow (`SCHEMA_BARRAS`, `SCHEMA_TICKS`), escribe Parquet ZSTD atómico (`os.replace`) y audita metadatos.
+- `app.py` — Instancia FastAPI principal (`/`, `/analizar`, `/ejecutar_ingesta`, `/resultado`), incluye routers de `warroom.py`, `news.py`, `glossary.py` y `datalake_status.py`, reutiliza `sessions.py` y monta `/static`. *(Deuda menor pendiente: importa `ingest.py` en top-level y mantiene HTML/CSS embebido.)*
+- `ingest.py` — Única frontera con MetaTrader 5. Protege el día en curso en COT (límite máximo: ayer `23:59:59 COT` / `hoy_cot 00:00 COT` exclusivo), soporta rango personalizado (`start_date`/`end_date` en `ejecutar_pipeline` y `--start-date`/`--end-date` en CLI), gestiona locks en memoria y archivo (`.ingest.lock`), normaliza barras/ticks, valida esquemas Arrow (`SCHEMA_BARRAS`, `SCHEMA_TICKS`), escribe Parquet ZSTD atómico (`os.replace`) y audita metadatos.
 - `sessions.py` — Contrato compartido `SessionWindow`, `SESSION_PRESETS`, `DEFAULT_SESSION_CODE`, `resolve_session`, `add_session_columns` y `filter_session`.
 - `warroom.py` — Router `/war-room/`. Analiza meses calendario cerrados leyendo solo M1 vía DuckDB → Polars (AVWAP mensual, CVD proxy, perfil M1, ATR14/expansión y sweeps diarios) y renderiza gráfico Plotly + tablas HTML embebidas.
-- `news.py` — Router `/novedades`. Consulta M1 del mes en curso (o `year`/`month`) y del mes previo mediante DuckDB `:memory:` → Polars, calcula métricas de rango/volumen/sesgo y renderiza HTML escapado.
+- `news.py` — Router `/news` (tag `"News"`). Consulta M1 del mes en curso (o `year`/`month`) y del mes previo mediante DuckDB `:memory:` → Polars, calcula métricas de rango/volumen/sesgo y renderiza HTML escapado.
 - `glossary.py` — Router `/glossary`. Glosario filtrable (normalizado sin tildes) y tarjetas de video de YouTube validadas por host/ID.
 - `datalake_status.py` — Router `/datalake`. Escanea particiones Hive en `DATA_LAKE_DIR` para `m1`, `m15`, `h1` y `ticks`, reportando días presentes y faltantes hasta ayer (UTC).
 - `run_tests.py` — Ejecutor `unittest` que descubre `tests/test_*.py` y escribe informes TXT y JSON en `reports/`.

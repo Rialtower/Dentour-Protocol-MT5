@@ -12,7 +12,7 @@ import polars as pl
 from fastapi import APIRouter, Query
 from fastapi.responses import HTMLResponse
 
-router = APIRouter(prefix="/novedades", tags=["Novedades"])
+router = APIRouter(prefix="/news", tags=["News"])
 
 DATA_LAKE_DIR = os.getenv("DATA_LAKE_DIR", "data_lake")
 OPERATING_TIMEZONE = os.getenv("OPERATING_TIMEZONE", "America/Bogota")

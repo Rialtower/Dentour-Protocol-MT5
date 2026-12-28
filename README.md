@@ -28,7 +28,6 @@ El proyecto transforma información histórica de mercado en un flujo reproducib
 - [Data Lake](#data-lake)
 - [Módulos principales](#módulos-principales)
 - [Sesiones dinámicas](#sesiones-dinámicas)
-- [Research Lab](#research-lab)
 - [Instalación](#instalación)
 - [Configuración](#configuración)
 - [Ejecución](#ejecución)
@@ -98,7 +97,7 @@ Construir una plataforma local capaz de convertir datos históricos de MetaTrade
 
 ### 1. El Data Lake es la fuente de verdad
 
-Los archivos Parquet originales representan el registro histórico base. Los módulos analíticos consultan ese origen y no mantienen copias redundantes dentro de `research/`.
+Los archivos Parquet originales representan el registro histórico base. Los módulos analíticos consultan ese origen directamente.
 
 ### 2. UTC para almacenamiento, COT para operación
 
@@ -133,7 +132,9 @@ Esta separación es esencial para evitar `look-ahead bias` y `data leakage`.
 - `ingest.py` adquiere y persiste datos.
 - `app.py` analiza una jornada o sesión.
 - `warroom.py` analiza meses cerrados.
-- `research/` construye y evalúa experimentos cuantitativos.
+- `news.py` resume el mes en curso y su comparativa mensual (`/news/`).
+- `datalake_status.py` reporta el estado y faltantes del Data Lake (`/datalake/`).
+- `glossary.py` expone el glosario buscable y videos (`/glossary/`).
 - El entrenamiento no se ejecuta dentro de solicitudes HTTP normales.
 - Una futura inferencia utilizará modelos previamente evaluados y congelados.
 
@@ -158,24 +159,11 @@ ingest.py
       ▼
 Data Lake Parquet
       │
-      ├─────────────────────┐
-      │                     │
-      ▼                     ▼
-app.py                 warroom.py
-Análisis diario        Análisis mensual
-      │
-      └──────────────┐
-                     ▼
-                 research/
-                     │
-                     ├── data_access.py
-                     ├── features.py
-                     ├── targets.py
-                     ├── dataset.py
-                     ├── baselines.py
-                     ├── validation.py
-                     ├── models.py
-                     └── evaluation.py
+      ├─────────────────────┬─────────────────────┐
+      │                     │                     │
+      ▼                     ▼                     ▼
+app.py                 warroom.py            news.py / datalake_status.py
+Análisis diario        Análisis mensual      Novedades y estado del lago
 ```
 
 ---
@@ -207,28 +195,20 @@ Dentour-Protocol-MT5/
 ├── ingest.py
 ├── warroom.py
 ├── sessions.py
+├── news.py
+├── glossary.py
+├── datalake_status.py
+├── run_tests.py
 ├── requirements.txt
 ├── README.md
 ├── .gitignore
 ├── .env.example
 ├── static/
 │   └── favicon.ico
-├── research/
-│   ├── __init__.py
-│   ├── api.py
-│   ├── contracts.py
-│   ├── data_access.py
-│   ├── features.py
-│   ├── targets.py
-│   ├── dataset.py
-│   ├── baselines.py
-│   ├── validation.py
-│   ├── models.py
-│   ├── evaluation.py
-│   └── templates/
-│       └── research_home.html
 ├── tests/
-│   └── research/
+│   ├── smoke/
+│   ├── unit/
+│   └── integration/
 └── data_lake/              # No se versiona en Git
 ```
 
@@ -331,7 +311,7 @@ War Room describe el pasado. No produce predicciones.
 
 ## Sesiones dinámicas
 
-El archivo `sessions.py` centraliza las ventanas horarias utilizadas por `app.py`, `warroom.py` y `research/`.
+El archivo `sessions.py` centraliza las ventanas horarias utilizadas por `app.py` y `warroom.py`.
 
 Cada sesión contiene:
 
@@ -355,292 +335,6 @@ session_progress
 ```
 
 Una sesión nocturna como `22:00-02:00` conserva como `session_date` el día en que comenzó la sesión, incluso para observaciones posteriores a medianoche.
-
----
-
-## Research Lab
-
-Research Lab es el laboratorio experimental de DPMT5. Su objetivo no es emitir `BUY` o `SELL`, sino estudiar distribuciones futuras condicionadas al estado observable del mercado.
-
-La pregunta inicial es:
-
-> Dado el estado del mercado al cierre confirmado de una barra M15, ¿qué expansión alcista aparece durante los siguientes 60 minutos?
-
-### Experimento inicial
-
-```text
-Observación:           cierre confirmado M15
-Trayectoria futura:    M1
-Contexto:              M1, M15 y H1
-Horizonte:             60 minutos
-ATR:                   14 periodos
-Umbrales:              0.50, 0.75 y 1.00 ATR
-Barrera adversa:       0.50 ATR
-Modelo inicial:        regresión logística regularizada
-```
-
----
-
-### `research/contracts.py`
-
-Define configuraciones inmutables y versionadas:
-
-- Temporalidades.
-- Horizonte.
-- ATR.
-- Umbrales.
-- Política para barras ambiguas.
-- Sesión.
-- Versiones de features, targets y dataset.
-- Configuración train, validation y test.
-
----
-
-### `research/data_access.py`
-
-Consulta M1, M15 y H1 desde Parquet mediante DuckDB.
-
-Responsabilidades:
-
-- Localizar particiones históricas.
-- Filtrar por límites UTC.
-- Devolver DataFrames Polars ordenados.
-- Validar esquemas y OHLC.
-- Detectar timestamps duplicados.
-- Consolidar únicamente duplicados idénticos.
-- Rechazar duplicados conflictivos.
-- Medir filas, tamaño y duración de consulta.
-
----
-
-### `research/features.py`
-
-Construye variables causales. Ninguna feature puede utilizar información posterior al instante de observación.
-
-Incluye:
-
-- Geometría de velas.
-- Retornos de 15, 30 y 60 minutos.
-- Volatilidad realizada.
-- True Range y ATR.
-- Volumen relativo y Z-score.
-- VWAP diario.
-- VWAP de sesión.
-- Distancia a extremos anteriores.
-- Barridos previos.
-- Variables temporales cíclicas.
-- Posición dentro de la sesión.
-- Contexto H1 completamente cerrado.
-
-La pertenencia de una barra se determina por su apertura M15. La posición temporal se determina por el cierre confirmado.
-
----
-
-### `research/targets.py`
-
-Mide qué ocurrió después de cada observación.
-
-Targets principales:
-
-```text
-MFE
-MAE
-MAE previa al máximo
-Tiempo hasta el máximo
-Tiempo hasta el mínimo
-Expansión >= 0.50 ATR
-Expansión >= 0.75 ATR
-Expansión >= 1.00 ATR
-Triple barrera
-```
-
-#### MFE
-
-`Maximum Favorable Excursion` representa la máxima expansión favorable dentro del horizonte.
-
-```text
-MFE = máximo futuro - precio de referencia
-```
-
-#### MAE
-
-`Maximum Adverse Excursion` representa el máximo desplazamiento adverso.
-
-```text
-MAE = precio de referencia - mínimo futuro
-```
-
-#### Triple barrera
-
-Determina qué evento ocurrió primero:
-
-```text
-+1  barrera alcista primero
--1  barrera adversa primero
- 0  ninguna antes del vencimiento
-```
-
-Una observación puede alcanzar posteriormente `1.00 ATR` y aun tener triple barrera `-1` si la barrera adversa fue tocada primero.
-
----
-
-### `research/dataset.py`
-
-Formaliza la tabla final de investigación.
-
-Separa estrictamente:
-
-```text
-Identificadores
-Features X
-Targets y
-Contexto auditable
-Calidad
-Versiones
-```
-
-También:
-
-- Genera `observation_id` determinista.
-- Impide introducir targets como features.
-- Comprueba nulos, infinitos y duplicados.
-- Verifica monotonía entre umbrales ATR.
-- Genera un fingerprint del esquema.
-- Permite combinar sesiones compatibles.
-
----
-
-### `research/baselines.py`
-
-Construye referencias simples que cualquier modelo debe superar.
-
-Incluye frecuencias:
-
-- Globales.
-- Por sesión.
-- Por minuto de sesión.
-- Por día de semana.
-- Por régimen ATR.
-
-El baseline constante aprende una frecuencia en train y la aplica a datos posteriores.
-
-Ejemplo:
-
-```text
-En train, 62 % de las observaciones alcanzó 0.75 ATR.
-Baseline para test: probabilidad constante de 0.62.
-```
-
----
-
-### `research/validation.py`
-
-Implementa validación temporal.
-
-Incluye:
-
-- Train, validation y test cronológicos.
-- Walk-forward mensual.
-- Ventana expansiva o rodante.
-- Purga de targets solapados.
-- Embargo temporal.
-- División provisional por días cuando solo existe un mes.
-
-Nunca se utiliza división aleatoria para series financieras.
-
-Con un histórico suficiente, el esquema recomendado es:
-
-```text
-6 meses train
-1 mes validation
-1 mes test
-```
-
----
-
-### `research/models.py`
-
-Contiene el primer modelo experimental:
-
-```text
-StandardScaler
-+
-LogisticRegression L2
-```
-
-El modelo estima la probabilidad del target:
-
-```text
-target_peak_075_atr
-```
-
-La regularización `C` se selecciona con validation. Test no participa en el ajuste.
-
-El modelo no utiliza:
-
-- Timestamps como features.
-- MFE o MAE como entrada.
-- Targets futuros.
-- Identificadores.
-- Información de test durante el entrenamiento.
-
----
-
-### `research/evaluation.py`
-
-Evalúa el modelo y el baseline sobre las mismas observaciones.
-
-Métricas:
-
-- Brier score.
-- Log loss.
-- Average Precision.
-- ROC-AUC cuando existen ambas clases.
-- Precision.
-- Recall.
-- F1.
-- Matriz de confusión.
-- Calibración.
-- Resultados por sesión.
-- Análisis descriptivo por umbral.
-
-En Brier score y log loss:
-
-```text
-menor = mejor
-```
-
-Una mejora en un único mes no demuestra consistencia. La consistencia requiere varios meses fuera de muestra.
-
----
-
-### Interfaz Research
-
-La ruta:
-
-```text
-/research/
-```
-
-permite seleccionar:
-
-- Año.
-- Mes cerrado.
-- Sesión.
-- Hora inicial y final para sesiones personalizadas.
-
-La interfaz ejecuta:
-
-```text
-Carga histórica
-→ features
-→ targets
-→ dataset
-→ baselines
-→ validación temporal provisional
-```
-
-El entrenamiento de modelos está deliberadamente separado de solicitudes HTTP normales. Una futura capa de entrenamiento controlado y registro de modelos manejará artefactos versionados.
 
 ---
 
@@ -716,7 +410,9 @@ Rutas principales:
 ```text
 http://127.0.0.1:8000/            Dashboard diario
 http://127.0.0.1:8000/war-room/   War Room
-http://127.0.0.1:8000/research/   Research Lab
+http://127.0.0.1:8000/news/       Panel de Novedades
+http://127.0.0.1:8000/datalake/   Estado del Data Lake
+http://127.0.0.1:8000/glossary/   Glosario y Videos
 http://127.0.0.1:8000/docs        OpenAPI
 ```
 
@@ -730,16 +426,9 @@ python -m py_compile `
     ingest.py `
     warroom.py `
     sessions.py `
-    research\api.py `
-    research\contracts.py `
-    research\data_access.py `
-    research\features.py `
-    research\targets.py `
-    research\dataset.py `
-    research\baselines.py `
-    research\validation.py `
-    research\models.py `
-    research\evaluation.py
+    news.py `
+    glossary.py `
+    datalake_status.py
 ```
 
 ---
@@ -753,13 +442,11 @@ python -m py_compile `
 3. Verificar Parquet M1, M15 y H1.
 4. Auditar esquema y cantidad de filas.
 
-### Fase 2. Validación descriptiva
+### Fase 2. Inspección descriptiva
 
-1. Abrir Research Lab.
-2. Seleccionar mes y sesión.
-3. Revisar carga histórica.
-4. Revisar exclusiones.
-5. Comparar baselines.
+1. Revisar el estado del Data Lake en `/datalake/`.
+2. Consultar métricas mensuales en `/war-room/` y `/news/`.
+3. Consultar definiciones en `/glossary/`.
 
 ### Fase 3. Experimento provisional
 
@@ -798,14 +485,9 @@ Solo después de demostrar estabilidad razonable se considerará:
 - [x] Dashboard diario
 - [x] Sesiones dinámicas
 - [x] War Room
-- [x] Research API
-- [x] Features causales
-- [x] Targets futuros
-- [x] Dataset versionado
-- [x] Baselines
-- [x] Validación temporal
-- [x] Regresión logística
-- [x] Evaluación probabilística
+- [x] Panel de Novedades (`/news/`)
+- [x] Estado del Data Lake (`/datalake/`)
+- [x] Glosario y Videos (`/glossary/`)
 - [ ] Pruebas automatizadas completas
 - [ ] Walk-forward con varios meses
 - [ ] Registro formal de modelos

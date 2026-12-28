@@ -16,14 +16,10 @@ class WebRouteSmokeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.headers.get("content-type", ""))
 
-    def test_news_redirect_and_module_routes(self) -> None:
-        redirect = self.client.get("/news/", follow_redirects=False)
-        self.assertEqual(redirect.status_code, 307)
-        self.assertEqual(redirect.headers.get("location"), "/novedades/")
-
-        for route in ("/war-room/", "/novedades/", "/datalake/", "/glossary/"):
+    def test_module_routes_return_200_directly(self) -> None:
+        for route in ("/war-room/", "/news/", "/datalake/", "/glossary/"):
             with self.subTest(route=route):
-                response = self.client.get(route)
+                response = self.client.get(route, follow_redirects=False)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn("text/html", response.headers.get("content-type", ""))
 
@@ -31,9 +27,10 @@ class WebRouteSmokeTests(unittest.TestCase):
         response = self.client.get("/openapi.json")
         self.assertEqual(response.status_code, 200)
         paths = response.json()["paths"]
-        for expected in ("/war-room/", "/novedades/", "/datalake/", "/glossary/"):
+        for expected in ("/war-room/", "/news/", "/datalake/", "/glossary/"):
             with self.subTest(path=expected):
                 self.assertIn(expected, paths)
+        self.assertNotIn("/novedades/", paths)
         self.assertNotIn("/research/", paths)
         self.assertNotIn("/research/analyze", paths)
 

@@ -447,13 +447,13 @@ def localizar_parquet_m1(
 
 
 def conexion() -> duckdb.DuckDBPyConnection:
-    """Abre DuckDB y aplica límites operativos del proyecto.
+    """Abre DuckDB en memoria y aplica límites operativos del proyecto.
 
     Quien llama es responsable de cerrar la conexión, preferiblemente dentro de
     ``finally``.
     """
 
-    con = duckdb.connect(DB_PATH)
+    con = duckdb.connect(":memory:")
 
     # Cuatro hilos controlan uso de CPU durante la consulta mensual.
     con.execute("PRAGMA threads=4")

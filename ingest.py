@@ -163,22 +163,84 @@ class RegistroIngesta:
     hasta_utc: datetime
 
 
-# Convierte un día civil colombiano en un intervalo absoluto UTC semiabierto [inicio, fin).
-# Para el día actual, el final es el instante presente y no la medianoche futura.
+def _parsear_fecha_iso(valor: date | str, nombre: str) -> date:
+    """Convierte ``date`` o cadena ``YYYY-MM-DD`` en ``date`` con error claro."""
+    if isinstance(valor, datetime):
+        raise ValueError(f"{nombre} debe usar el formato YYYY-MM-DD (sin hora).")
+    if isinstance(valor, date):
+        return valor
+    if isinstance(valor, str):
+        try:
+            return date.fromisoformat(valor.strip())
+        except ValueError as exc:
+            raise ValueError(f"{nombre} debe usar el formato YYYY-MM-DD.") from exc
+    raise ValueError(f"{nombre} debe usar el formato YYYY-MM-DD.")
+
+
+def _validar_fecha_no_actual_ni_futura(objetivo: date, hoy_cot: date) -> None:
+    """Rechaza fechas futuras y el día COT en curso antes de medianoche."""
+    if objetivo > hoy_cot:
+        raise ValueError(
+            f"No se puede ingerir una fecha futura ({objetivo.isoformat()}). "
+            f"El límite máximo es {(hoy_cot - timedelta(days=1)).isoformat()}."
+        )
+    if objetivo == hoy_cot:
+        ayer_cot = hoy_cot - timedelta(days=1)
+        raise ValueError(
+            f"No se puede ingerir el día en curso en COT ({hoy_cot.isoformat()}) "
+            f"antes de medianoche; el límite máximo es {ayer_cot.isoformat()} "
+            f"(23:59:59 COT / {hoy_cot.isoformat()} 00:00 COT exclusivo)."
+        )
+
+
+def resolver_rango_fechas_cot(
+    fecha: date | str | None = None,
+    start_date: date | str | None = None,
+    end_date: date | str | None = None,
+) -> tuple[date, date]:
+    """Valida y resuelve el rango inclusivo de días COT cerrados a ingerir."""
+    hoy_cot = datetime.now(TZ_COT).date()
+    hay_inicio = start_date is not None and (not isinstance(start_date, str) or start_date.strip() != "")
+    hay_fin = end_date is not None and (not isinstance(end_date, str) or end_date.strip() != "")
+
+    if hay_inicio or hay_fin:
+        if fecha is not None and (not isinstance(fecha, str) or fecha.strip() != ""):
+            raise ValueError("No combine 'fecha' con 'start_date'/'end_date'.")
+        if not (hay_inicio and hay_fin):
+            raise ValueError(
+                "Debe indicar tanto start_date como end_date para un rango personalizado."
+            )
+        inicio = _parsear_fecha_iso(start_date, "start_date")  # type: ignore[arg-type]
+        fin = _parsear_fecha_iso(end_date, "end_date")  # type: ignore[arg-type]
+        if inicio > fin:
+            raise ValueError(
+                f"Rango inválido: start_date ({inicio.isoformat()}) es posterior a "
+                f"end_date ({fin.isoformat()})."
+            )
+        _validar_fecha_no_actual_ni_futura(fin, hoy_cot)
+        return inicio, fin
+
+    if fecha is None or (isinstance(fecha, str) and fecha.strip() == ""):
+        ayer_cot = hoy_cot - timedelta(days=1)
+        return ayer_cot, ayer_cot
+
+    objetivo = _parsear_fecha_iso(fecha, "fecha")
+    _validar_fecha_no_actual_ni_futura(objetivo, hoy_cot)
+    return objetivo, objetivo
+
+
+# Convierte un día civil colombiano cerrado en un intervalo absoluto UTC semiabierto [inicio, fin).
 def rango_dia_cot_en_utc(fecha_cot: date | None = None) -> tuple[datetime, datetime]:
-    """Convierte el dia civil COT seleccionado al intervalo UTC [inicio, fin)."""
-    # Obtiene el instante actual directamente en la zona de Colombia.
-    ahora_cot = datetime.now(TZ_COT)
-    # Usa la fecha indicada o, si es None, el día colombiano actual.
-    objetivo = fecha_cot or ahora_cot.date()
-    # Rechaza fechas futuras porque MT5 no puede devolver mercado que todavía no ocurrió.
-    if objetivo > ahora_cot.date():
-        raise ValueError("No se puede ingerir una fecha futura.")
-    # Establece la medianoche inicial 00:00:00 con zona America/Bogota.
+    """Convierte el dia civil COT seleccionado al intervalo UTC [inicio, fin).
+
+    No permite recolectar el día actual en COT antes de medianoche; el máximo
+    permitido es ayer (fin exclusivo en hoy 00:00 COT).
+    """
+    hoy_cot = datetime.now(TZ_COT).date()
+    objetivo = fecha_cot if fecha_cot is not None else (hoy_cot - timedelta(days=1))
+    _validar_fecha_no_actual_ni_futura(objetivo, hoy_cot)
     inicio_cot = datetime.combine(objetivo, time.min, tzinfo=TZ_COT)
-    # Para hoy evita consultar el futuro; para días terminados usa la siguiente medianoche.
-    fin_cot = ahora_cot if objetivo == ahora_cot.date() else inicio_cot + timedelta(days=1)
-    # Convierte ambos límites al mismo instante expresado en UTC.
+    fin_cot = inicio_cot + timedelta(days=1)
     return inicio_cot.astimezone(TZ_UTC), fin_cot.astimezone(TZ_UTC)
 
 
@@ -306,35 +368,28 @@ def auditar_parquet(ruta: str | Path, esquema: pa.Schema) -> None:
 
 
 # Orquesta validación, exclusión mutua, conexión MT5, descarga, normalización, escritura y auditoría.
-def ejecutar_pipeline(tipos: Sequence[str] = TIPOS_DISPONIBLES,
-                       fecha: date | None = None) -> list[RegistroIngesta]:
+def ejecutar_pipeline(
+    tipos: Sequence[str] = TIPOS_DISPONIBLES,
+    fecha: date | str | None = None,
+    start_date: date | str | None = None,
+    end_date: date | str | None = None,
+) -> list[RegistroIngesta]:
     """Orquesta extracción, validación, escritura atómica y auditoría.
 
     Args:
         tipos: Subconjunto único de ``m1``, ``m15``, ``h1`` y ``ticks``.
-        fecha: Día civil colombiano. ``None`` selecciona el día COT actual.
+        fecha: Día civil colombiano cerrado. ``None`` selecciona ayer en COT
+            cuando no se indica ``start_date``/``end_date``.
+        start_date: Fecha inicial opcional ``YYYY-MM-DD`` (o ``date``) del rango.
+        end_date: Fecha final opcional ``YYYY-MM-DD`` (o ``date``) del rango.
 
     Returns:
-        Un registro por dataset escrito y auditado.
+        Un registro por cada archivo de dataset y fecha escrito y auditado.
 
     Raises:
-        ValueError: Fecha futura, tipo inválido o esquema/datos inválidos.
+        ValueError: Fecha actual/futura, rango inválido, tipo inválido o esquema/datos inválidos.
         RuntimeError: MT5 no disponible, ingesta concurrente o lote vacío.
         OSError: Fallo de escritura o reemplazo atómico.
-
-    Flow:
-        ```mermaid
-        flowchart LR
-          A[Validar parámetros] --> B[Adquirir locks]
-          B --> C[Calcular día COT en UTC]
-          C --> D[Inicializar MT5]
-          D --> E[Extraer rangos absolutos]
-          E --> F[Normalizar y coercionar Arrow]
-          F --> G[Escribir ZSTD temporal]
-          G --> H[os.replace]
-          H --> I[Auditar metadatos]
-          I --> J[Cerrar MT5 y liberar locks]
-        ```
     """
     # Normaliza a minúsculas, elimina duplicados y conserva el orden original.
     solicitados = tuple(dict.fromkeys(x.lower() for x in tipos))
@@ -342,6 +397,12 @@ def ejecutar_pipeline(tipos: Sequence[str] = TIPOS_DISPONIBLES,
     invalidos = set(solicitados) - set(TIPOS_DISPONIBLES)
     if invalidos:
         raise ValueError(f"Tipos no soportados: {sorted(invalidos)}")
+    # Valida fechas antes de adquirir locks o abrir MetaTrader 5.
+    rango_inicio, rango_fin = resolver_rango_fechas_cot(
+        fecha=fecha,
+        start_date=start_date,
+        end_date=end_date,
+    )
     # Intenta adquirir el lock sin esperar; si está ocupado, falla de inmediato.
     if not _LOCK.acquire(blocking=False):
         raise RuntimeError("Ya existe una ingesta en este proceso.")
@@ -351,10 +412,6 @@ def ejecutar_pipeline(tipos: Sequence[str] = TIPOS_DISPONIBLES,
     # Bandera que evita llamar shutdown() si initialize() nunca tuvo éxito.
     mt5_inicializado = False
     try:
-        # Resuelve el día operativo antes de iniciar la descarga.
-        fecha_cot = fecha or datetime.now(TZ_COT).date()
-        # Obtiene límites UTC compatibles con los métodos range de MT5.
-        inicio, fin = rango_dia_cot_en_utc(fecha_cot)
         # Asegura que exista la raíz antes de intentar crear el lock externo.
         DATA_LAKE_DIR.mkdir(parents=True, exist_ok=True)
         try:
@@ -370,62 +427,65 @@ def ejecutar_pipeline(tipos: Sequence[str] = TIPOS_DISPONIBLES,
         _inicializar_mt5()
         # Marca que shutdown() será obligatorio en finally.
         mt5_inicializado = True
-        # Acumula un resumen por cada dataset terminado y auditado.
+        # Acumula un resumen por cada dataset/día terminado y auditado.
         resultados: list[RegistroIngesta] = []
-        # Procesa secuencialmente cada temporalidad o ticks solicitados.
-        for tipo in solicitados:
-            # Para ticks solicita todos los cambios disponibles con COPY_TICKS_ALL; para barras usa el timeframe correspondiente.
-            datos = (mt5.copy_ticks_range(SYMBOL, inicio, fin, mt5.COPY_TICKS_ALL)
-                     # Expresión condicional que selecciona la llamada MT5 según el tipo de dataset.
-                     if tipo == "ticks" else
-                     # copy_rates_range devuelve barras cuyo tiempo de apertura cae dentro del intervalo solicitado.
-                     mt5.copy_rates_range(SYMBOL, TIMEFRAMES[tipo], inicio, fin))
-            # Normaliza una sola vez la respuesta recibida desde MT5.
-            df = (
-                _normalizar_ticks(datos)
-                if tipo == "ticks"
-                else _normalizar_barras(datos)
-            )
-
-            # Comprueba la respuesta antes de intentar acceder a sus columnas.
-            if datos is None or df.empty:
-                raise RuntimeError(
-                    f"MT5 no devolvió {tipo} entre {inicio} y {fin}. "
-                    f"Respuesta={'None' if datos is None else 'vacía'}; "
-                    f"MT5 last_error={mt5.last_error()}"
+        fecha_cot = rango_inicio
+        while fecha_cot <= rango_fin:
+            # Obtiene límites UTC estrictos [inicio, fin) compatibles con MT5.
+            inicio, fin = rango_dia_cot_en_utc(fecha_cot)
+            # Procesa secuencialmente cada temporalidad o ticks solicitados.
+            for tipo in solicitados:
+                # Para ticks solicita todos los cambios disponibles con COPY_TICKS_ALL; para barras usa el timeframe correspondiente.
+                datos = (mt5.copy_ticks_range(SYMBOL, inicio, fin, mt5.COPY_TICKS_ALL)
+                         if tipo == "ticks" else
+                         mt5.copy_rates_range(SYMBOL, TIMEFRAMES[tipo], inicio, fin))
+                # Normaliza una sola vez la respuesta recibida desde MT5.
+                df = (
+                    _normalizar_ticks(datos)
+                    if tipo == "ticks"
+                    else _normalizar_barras(datos)
                 )
 
-            # Si existen filas, la normalización debe haber creado timestamp.
-            if "timestamp" not in df.columns:
-                raise RuntimeError(
-                    f"Esquema inesperado para {tipo}: falta la columna 'timestamp'. "
-                    f"Columnas recibidas={list(df.columns)}; "
-                    f"filas={len(df)}; intervalo=[{inicio}, {fin})"
-                )
+                # Comprueba la respuesta antes de intentar acceder a sus columnas.
+                if datos is None or df.empty:
+                    raise RuntimeError(
+                        f"MT5 no devolvió {tipo} entre {inicio} y {fin}. "
+                        f"Respuesta={'None' if datos is None else 'vacía'}; "
+                        f"MT5 last_error={mt5.last_error()}"
+                    )
 
-            # Conserva únicamente registros dentro del intervalo semiabierto solicitado.
-            df = df.loc[
-                (df["timestamp"] >= inicio)
-                & (df["timestamp"] < fin)
-            ].copy()
+                # Si existen filas, la normalización debe haber creado timestamp.
+                if "timestamp" not in df.columns:
+                    raise RuntimeError(
+                        f"Esquema inesperado para {tipo}: falta la columna 'timestamp'. "
+                        f"Columnas recibidas={list(df.columns)}; "
+                        f"filas={len(df)}; intervalo=[{inicio}, {fin})"
+                    )
 
-            if df.empty:
-                raise RuntimeError(
-                    f"MT5 entregó registros para {tipo}, pero ninguno quedó dentro "
-                    f"del intervalo [{inicio}, {fin}). "
-                    f"MT5 last_error={mt5.last_error()}"
-                )
-            # Coacciona al esquema explícito; safe=True evita conversiones potencialmente destructivas o fuera de rango.
-            tabla = pa.Table.from_pandas(df, schema=SCHEMAS[tipo], preserve_index=False, safe=True)
-            # Calcula y crea la partición donde se guardará el dataset.
-            ruta = _ruta(tipo, fecha_cot)
-            # Persiste la tabla sin exponer archivos incompletos al dashboard.
-            escribir_parquet_atomico(tabla, ruta)
-            # Verifica inmediatamente que lo escrito cumple el contrato esperado.
-            auditar_parquet(ruta, SCHEMAS[tipo])
-            # Registra tipo, ruta, número de filas y límites UTC consultados.
-            resultados.append(RegistroIngesta(tipo, ruta, tabla.num_rows, inicio, fin))
-        # Devuelve únicamente cuando todos los tipos solicitados terminaron correctamente.
+                # Conserva únicamente registros dentro del intervalo semiabierto solicitado.
+                df = df.loc[
+                    (df["timestamp"] >= inicio)
+                    & (df["timestamp"] < fin)
+                ].copy()
+
+                if df.empty:
+                    raise RuntimeError(
+                        f"MT5 entregó registros para {tipo}, pero ninguno quedó dentro "
+                        f"del intervalo [{inicio}, {fin}). "
+                        f"MT5 last_error={mt5.last_error()}"
+                    )
+                # Coacciona al esquema explícito; safe=True evita conversiones potencialmente destructivas o fuera de rango.
+                tabla = pa.Table.from_pandas(df, schema=SCHEMAS[tipo], preserve_index=False, safe=True)
+                # Calcula y crea la partición donde se guardará el dataset.
+                ruta = _ruta(tipo, fecha_cot)
+                # Persiste la tabla sin exponer archivos incompletos al dashboard.
+                escribir_parquet_atomico(tabla, ruta)
+                # Verifica inmediatamente que lo escrito cumple el contrato esperado.
+                auditar_parquet(ruta, SCHEMAS[tipo])
+                # Registra tipo, ruta, número de filas y límites UTC consultados.
+                resultados.append(RegistroIngesta(tipo, ruta, tabla.num_rows, inicio, fin))
+            fecha_cot += timedelta(days=1)
+        # Devuelve únicamente cuando todos los tipos y días solicitados terminaron correctamente.
         return resultados
     finally:
         # Cierra MT5 solo si la inicialización fue exitosa.
@@ -452,12 +512,19 @@ def _main() -> None:
     parser.add_argument("--tipos", default=",".join(TIPOS_DISPONIBLES))
     # Convierte automáticamente YYYY-MM-DD en date y muestra error de CLI si el formato es inválido.
     parser.add_argument("--fecha", type=date.fromisoformat, help="Fecha Colombia YYYY-MM-DD")
+    parser.add_argument("--start-date", type=date.fromisoformat, help="Fecha inicial COT YYYY-MM-DD")
+    parser.add_argument("--end-date", type=date.fromisoformat, help="Fecha final COT YYYY-MM-DD")
     # Lee y valida los argumentos enviados desde la terminal.
     args = parser.parse_args()
     # Configura nivel INFO y formato de logs cuando ingest.py se ejecuta directamente.
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
     # Separa --tipos por comas, elimina espacios/vacíos y llama al pipeline.
-    ejecutar_pipeline([x.strip() for x in args.tipos.split(",") if x.strip()], args.fecha)
+    ejecutar_pipeline(
+        [x.strip() for x in args.tipos.split(",") if x.strip()],
+        fecha=args.fecha,
+        start_date=args.start_date,
+        end_date=args.end_date,
+    )
 
 # Solo ejecuta la interfaz CLI cuando el archivo se lanza directamente; no al importarlo desde app.py.
 if __name__ == "__main__":

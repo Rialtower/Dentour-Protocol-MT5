@@ -1,9 +1,8 @@
-"""Contrato compartido de sesiones para app.py, warroom.py y research/.
+"""Contrato compartido de sesiones para app.py y warroom.py.
 
 Este módulo centraliza la definición de las ventanas horarias utilizadas por
 las distintas capas de Dentour Protocol MT5. El objetivo es que el dashboard
-diario, War Room y Research interpreten una sesión exactamente de la misma
-manera.
+diario y War Room interpreten una sesión exactamente de la misma manera.
 
 Convenciones principales:
 - Las horas se expresan inicialmente en America/Bogota.

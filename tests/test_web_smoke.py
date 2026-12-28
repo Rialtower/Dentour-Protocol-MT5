@@ -27,12 +27,11 @@ class WebSmokeTests(unittest.TestCase):
         for route, text in (
             ("/war-room/", "War Room"),
             ("/news/", "Novedades"),
-            ("/novedades/", "Novedades"),
             ("/datalake/", "Data Lake"),
             ("/glossary/", "Glosario"),
         ):
             with self.subTest(route=route):
-                response = self.client.get(route)
+                response = self.client.get(route, follow_redirects=False)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(text, response.text)
 

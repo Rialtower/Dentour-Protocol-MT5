@@ -83,11 +83,11 @@ class StructureImportAndWebTests(unittest.TestCase):
         self.assertNotIn('href="/research/"', response.text)
 
     def test_module_pages_return_html(self) -> None:
-        """Los routers independientes deben responder HTML 200."""
+        """Los routers independientes deben responder HTML 200 directamente."""
 
-        for route in ("/war-room/", "/news/", "/novedades/", "/datalake/", "/glossary/"):
+        for route in ("/war-room/", "/news/", "/datalake/", "/glossary/"):
             with self.subTest(route=route):
-                response = self.client.get(route)
+                response = self.client.get(route, follow_redirects=False)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(
                     "text/html",
@@ -101,9 +101,10 @@ class StructureImportAndWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
 
         paths = response.json()["paths"]
-        for expected in ("/", "/analizar", "/resultado", "/war-room/", "/novedades/", "/datalake/", "/glossary/"):
+        for expected in ("/", "/analizar", "/resultado", "/war-room/", "/news/", "/datalake/", "/glossary/"):
             with self.subTest(path=expected):
                 self.assertIn(expected, paths)
+        self.assertNotIn("/novedades/", paths)
         self.assertNotIn("/research/", paths)
         self.assertNotIn("/research/analyze", paths)
 

@@ -1,0 +1,90 @@
+# =============================================================================
+# Dentour Protocol MT5 - Dependencias principales
+# Entorno validado: Windows 64-bit / Python 3.14 / septiembre de 2026
+#
+# Instalacion:
+#   python -m pip install -r requirements.txt
+#
+# Verificacion:
+#   python -m pip check
+#
+# Este archivo contiene dependencias directas del proyecto. Las dependencias
+# transitivas, como NumPy, SciPy, Joblib, MarkupSafe, Starlette y Pydantic,
+# son resueltas automaticamente por pip, salvo NumPy, que tambien se declara
+# directamente porque DPMT5 lo importa en Research y MetaTrader 5.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# API web y servidor ASGI
+# -----------------------------------------------------------------------------
+
+# Framework principal. Gestiona app.py, formularios, rutas HTML, APIRouter,
+# documentacion OpenAPI y los modulos /war-room/ y /research/.
+fastapi==0.141.1
+
+# Servidor ASGI utilizado para ejecutar FastAPI.
+# Se conserva la instalacion base validada en el entorno actual.
+uvicorn==0.52.4
+
+# Requerido por FastAPI para procesar formularios HTML enviados con Form(...).
+python-multipart==0.0.32
+
+# Motor de plantillas usado por research/api.py para renderizar
+# research/templates/research_home.html.
+Jinja2==3.1.6
+
+# -----------------------------------------------------------------------------
+# Consulta, procesamiento y persistencia de datos
+# -----------------------------------------------------------------------------
+
+# Ejecuta consultas SQL directamente sobre archivos Parquet sin cargar todo el
+# Data Lake en memoria. Es la capa principal de lectura analitica.
+duckdb==1.5.5
+
+# Motor columnar principal para features, targets, datasets, baselines,
+# validacion temporal y transformaciones de War Room.
+polars==1.44.0
+
+# Se usa en ingest.py para normalizacion inicial y en tablas pequenas destinadas
+# a HTML. No debe utilizarse para cargar historicos masivos completos.
+pandas==3.0.5
+
+# Define esquemas Arrow y permite escritura/lectura Parquet con compresion ZSTD.
+pyarrow==25.0.1
+
+# Dependencia numerica directa de Research, scikit-learn y MetaTrader5.
+# Se deja sin pin explicito porque la version exacta no fue incluida en la
+# auditoria proporcionada. Pip instalara una version compatible con los paquetes
+# fijados y con Python 3.14. Para reproducibilidad total, sustituir por
+# numpy==VERSION despues de ejecutar: python -m pip show numpy
+numpy==2.5.2
+
+# En Windows, proporciona la base IANA que utiliza zoneinfo para zonas como
+# America/Bogota y Europe/Athens. Pandas tambien la requiere.
+tzdata
+
+# -----------------------------------------------------------------------------
+# Visualizacion
+# -----------------------------------------------------------------------------
+
+# Graficos interactivos de precio, VWAP, CVD, confluencia y futuros reportes.
+plotly==7.0.0
+
+# -----------------------------------------------------------------------------
+# Machine learning experimental
+# -----------------------------------------------------------------------------
+
+# Regresion logistica, StandardScaler, Pipeline y metricas probabilisticas.
+# Research es exclusivamente experimental y no ejecuta operaciones financieras.
+scikit-learn==1.9.1
+
+# -----------------------------------------------------------------------------
+# Integracion MetaTrader 5
+# -----------------------------------------------------------------------------
+
+# Conector oficial utilizado exclusivamente por ingest.py.
+# Requiere Windows y una terminal MetaTrader 5 instalada/configurada.
+MetaTrader5==5.0.6147
+
+
+httpx2==2.13.0

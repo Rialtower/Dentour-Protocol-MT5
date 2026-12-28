@@ -15,6 +15,18 @@ El proyecto transforma información histórica de mercado en un flujo reproducib
 
 > **Aviso importante:** DPMT5 es un proyecto exclusivamente educativo e investigativo. No ejecuta operaciones, no administra capital, no garantiza resultados y no debe interpretarse como asesoría financiera ni como un sistema de señales.
 
+### Inicio rápido (sin terminal / usuarios principiantes)
+
+El proyecto incluye el archivo **`Iniciar_Dentour.bat`** en la carpeta raíz (junto a `app.py`).
+
+1. Haz clic derecho sobre **`Iniciar_Dentour.bat`** → **Enviar a** → **Escritorio (crear acceso directo)** *(en Windows 11: clic derecho → Mostrar más opciones → Enviar a → Escritorio)*.
+2. Haz doble clic en el nuevo acceso directo del escritorio cada vez que quieras abrir la aplicación.
+3. El navegador se abrirá automáticamente en `http://127.0.0.1:8000` (no cierres la ventana negra mientras uses Dentour Protocol MT5).
+
+---
+
+### Inicio manual (desde terminal)
+
 ---
 
 ## Índice

@@ -1,46 +1,19 @@
 # Estado actual y roadmap
 
-## Disponible
+## Disponible (v5.11)
 
-- ingesta MT5;
-- Data Lake;
-- dashboard diario;
-- sesiones dinámicas;
-- War Room;
-- Research web;
-- features;
-- targets;
-- dataset;
-- baselines;
-- validación;
-- modelo logístico;
-- evaluación.
+- `ingest.py`: descarga MT5 → Parquet ZSTD con protección de medianoche COT, rangos personalizados y arranque automático de `terminal64.exe`.
+- `app.py`: pantalla `/welcome`, dashboard diario (`/`, `/analizar`, `/ejecutar_ingesta`, `/resultado`), errores amigables y sesiones sincronizadas.
+- `sessions.py`: contrato compartido entre `app.py` y `warroom.py`.
+- `warroom.py`: análisis mensual cerrado en DuckDB `:memory:`, fechas legibles, meses en español y detalles técnicos colapsables.
+- `news.py`: resumen mensual comparativo (`/news/`) con navegación entre meses y DuckDB `:memory:`.
+- `datalake_status.py`: estado de particiones Hive (`/datalake/`) con leyenda de colores.
+- `glossary.py`: glosario buscable/filtrable por categoría (`/glossary/`) con videos pendientes colapsados.
+- `static/theme.css` + `static/theme.js`: tema oscuro/claro persistente, sincronización de Plotly, `.topnav` uniforme y loader en formularios.
+- Suite `unittest`: 30 pruebas smoke y unitarias en verde.
 
-## Corto plazo
+## Pendientes sugeridos
 
-- estabilizar HTML/CSS;
-- revisar documentación;
-- corregir deuda técnica;
-- ejecutar evaluación provisional de agosto;
-- mejorar warmup histórico.
-
-## Mediano plazo
-
-- recopilar ocho o más meses;
-- ejecutar walk-forward mensual;
-- comparar sesiones;
-- calibrar probabilidades;
-- documentar estabilidad.
-
-## Largo plazo
-
-- registro de modelos;
-- artefactos reproducibles;
-- inferencia experimental;
-- abstención;
-- drift;
-- selección controlada de modelos.
-
-## Criterio de avance
-
-No construir inferencia operativa únicamente porque un modelo funcione en agosto. La evidencia debe repetirse fuera de muestra.
+- Reemplazar los enlaces `REEMPLAZAR_1/2/3` en `glossary.py` por videos definitivos de YouTube.
+- Desacoplar `app.py` del import top-level de `ingest.py` / `MetaTrader5` si se desea levantar la web en entornos sin MT5.
+- Añadir pruebas unitarias específicas para `ingest.py` (rangos/protección COT y mock de arranque MT5), `news.py`, `glossary.py` y `datalake_status.py`.

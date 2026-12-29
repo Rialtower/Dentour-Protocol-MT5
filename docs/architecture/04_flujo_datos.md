@@ -1,73 +1,25 @@
 # Flujo de datos
 
-## Flujo de ingesta
+## 1. Descarga histórica (`ingest.py`)
 
 ```text
-Fecha COT
-→ intervalo UTC
-→ MetaTrader 5
-→ Pandas
-→ validación
-→ PyArrow
-→ Parquet ZSTD
-→ auditoría
+Fecha o rango COT cerrado [start_date, end_date]
+  → validación (< hoy_cot)
+  → lock en memoria + .ingest.lock
+  → inicialización / arranque automático de terminal64.exe
+  → descarga M1, M15, H1 y/o ticks por día [inicio_utc, fin_utc)
+  → normalización Pandas y validación estricta de precios
+  → escritura Parquet ZSTD temporal + os.replace atómico
+  → auditoría de filas, esquema Arrow, codec ZSTD y estadísticas
+  → mt5.shutdown() y liberación de locks en finally
 ```
 
-## Flujo diario
+## 2. Dashboard diario (`app.py`)
 
-```text
-Parquet del día
-→ DuckDB
-→ Polars
-→ VWAP, CVD y contexto
-→ Plotly
-→ HTML
-```
+Lee únicamente la partición diaria solicitada (H1, M15, M1 y ticks) con DuckDB → Polars (VWAP, ticks firmados, CVD, confluencia H1/M15/M1, Opening Range, clusters HVN/LVN y barridos) → Plotly HTML.
 
-## Flujo War Room
+## 3. Vistas mensuales y monitoreo
 
-```text
-Mes cerrado
-→ DuckDB filtra y agrega
-→ Polars calcula contexto mensual
-→ tablas y gráficos
-```
-
-## Flujo Research
-
-```text
-M1/M15/H1
-→ data_access
-→ features
-→ targets
-→ dataset
-→ baselines
-→ validation
-→ models
-→ evaluation
-```
-
-## Transformaciones
-
-### DuckDB
-
-Se usa para minimizar transferencia:
-
-- selección explícita de columnas;
-- filtros UTC;
-- lectura de múltiples Parquet;
-- agregaciones previas.
-
-### Polars
-
-Se usa para:
-
-- rolling windows;
-- join_asof;
-- variables temporales;
-- MFE y MAE;
-- agrupaciones y validaciones.
-
-## Persistencia
-
-Actualmente se persiste el Data Lake original. Los resultados de Research se construyen en memoria mientras no exista un registro formal de experimentos y modelos.
+- **`warroom.py` (`/war-room/`):** meses cerrados, solo M1 vía DuckDB `:memory:` → Polars (AVWAP mensual, CVD proxy, perfil M1, ATR14/expansión y sweeps).
+- **`news.py` (`/news/`):** mes actual (o `?year=&month=`) comparado contra el mes previo vía DuckDB `:memory:` → Polars.
+- **`datalake_status.py` (`/datalake/`):** escaneo del sistema de archivos Hive (`year=*/month=*/day=*`) sin abrir DuckDB ni leer filas de Parquet.

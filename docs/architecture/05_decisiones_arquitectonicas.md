@@ -1,29 +1,10 @@
 # Decisiones arquitectónicas
 
-## Data Lake en lugar de una base transaccional
-
-Parquet permite conservar datos históricos columnares, comprimidos y consultables directamente por DuckDB.
-
-## Cómputo on-the-fly
-
-War Room y Research recalculan resultados desde el Data Lake para evitar vistas analíticas desactualizadas y duplicación silenciosa.
-
-## Sesiones compartidas
-
-`sessions.py` evita que cada módulo interprete Asia, Londres o Nueva York de forma diferente.
-
-## Primer modelo simple
-
-La regresión logística regularizada es interpretable, rápida y adecuada como primera referencia. Un modelo más complejo no debe introducirse antes de comprobar que las variables aportan información fuera de muestra.
-
-## Entrenamiento fuera de HTTP
-
-El navegador puede validar datos y mostrar resultados. El entrenamiento formal debe ejecutarse mediante un proceso controlado que registre configuración, versiones y métricas.
-
-## Meses cerrados
-
-War Room y la validación mensual utilizan meses cerrados para impedir resultados parciales o cambiantes.
-
-## Exclusión antes que fabricación
-
-DPMT5 excluye observaciones ambiguas, incompletas o con gaps en lugar de rellenar o inventar el orden de eventos.
+- **Data Lake Parquet (ZSTD) como fuente de verdad:** evita duplicar datos históricos y permite lectura columnar selectiva con DuckDB.
+- **DuckDB `:memory:` en consultas de solo lectura:** `warroom.py` y `news.py` abren conexiones en memoria (cerradas en `finally`) para eliminar bloqueos por contención sobre archivos `.duckdb`.
+- **Frontera MT5 única con arranque automático:** solo `ingest.py` interactúa con `MetaTrader5`, busca `terminal64.exe` y reintenta la conexión antes de fallar con un mensaje claro.
+- **Protección de días cerrados en COT:** la ingesta bloquea `hoy_cot` y fechas futuras para impedir particiones incompletas en el Data Lake.
+- **Contrato único de sesiones (`sessions.py`):** evita divergencias en el cálculo de sesiones normales y nocturnas.
+- **Cómputo *on-the-fly*:** las vistas recalculan directamente desde Parquet sin tablas materializadas que puedan quedar desactualizadas.
+- **Tema web unificado (`static/theme.css` + `static/theme.js`):** garantiza coherencia visual claro/oscuro, sincronización de gráficos Plotly y prevención de doble envío en formularios.
+- **Fuente única de coordinación (`SYNC.md`):** registra estado real, restricciones `.gitignore` y decisiones técnicas para humanos y agentes.

@@ -1,45 +1,25 @@
 # Solución de problemas
 
-## `ModuleNotFoundError`
+## No se encontró MetaTrader 5 instalado
 
-Verificar entorno virtual y usar:
+Si `ingest.py` muestra este error, verifica que MT5 esté instalado en Windows o define la variable de entorno `MT5_TERMINAL_PATH` apuntando a `terminal64.exe`.
 
-```powershell
-python -m pip install -r requirements.txt
-```
+## MetaTrader 5 se abrió pero no se conectó al bróker
 
-## `TemplateNotFound`
+El arranque automático esperó 20 segundos sin detectar `connected == True`. Confirma que tienes internet, que la sesión del bróker está iniciada dentro de MT5 y vuelve a intentar la descarga.
 
-Confirmar:
+## No se puede ingerir el día en curso o una fecha futura
 
-```text
-research/templates/research_home.html
-```
+Por contrato temporal, `ingest.py` bloquea `hoy_cot` y fechas futuras. Descarga únicamente hasta ayer (el día actual queda disponible tras medianoche, hora Colombia).
 
-## `ParserException` cerca de `#`
+## Lock huérfano `.ingest.lock`
 
-Existe un comentario Python dentro de SQL. Retirarlo o usar sintaxis SQL.
+Si un proceso murió abruptamente y `ingest.py` indica *"Ingesta concurrente detectada"*, confirma que no haya otra descarga activa y elimina `data_lake/.ingest.lock`.
 
-## Timestamps duplicados
+## No hay datos descargados para esa fecha
 
-Distinguir duplicados idénticos de conflictivos. Los idénticos pueden consolidarse; los conflictivos deben investigarse.
+Usa el panel **Descargar datos históricos** en `/` o revisa días disponibles en `/datalake/`. Ten en cuenta que fines de semana y festivos no generan velas de mercado.
 
-## Data Lake vacío
+## Gráficos no se renderizan
 
-Verificar `DATA_LAKE_DIR`, particiones y mes solicitado.
-
-## `ColumnNotFound`
-
-Rastrear dónde debía generarse la columna y revisar el orden del pipeline.
-
-## Error Polars
-
-Inspeccionar tipos, zonas horarias, orden y nulos.
-
-## HTTP 404
-
-Comprobar router, prefijo, slash final y registro en `app.py`.
-
-## HTTP 500
-
-Leer la última excepción del traceback. La causa raíz suele estar al final.
+`app.py` y `warroom.py` cargan Plotly desde CDN (`include_plotlyjs="cdn"`), por lo que el navegador requiere acceso a internet para dibujar los gráficos interactivos.

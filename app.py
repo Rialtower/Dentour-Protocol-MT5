@@ -575,6 +575,7 @@ _TIMEFRAME_LABELS: Final[dict[str, str]] = {
 
 
 def _ayuda_glosario(termino: str, tip: str) -> str:
+    """Genera un icono ``?`` con tooltip enlazado a la búsqueda del glosario."""
     return (
         f'<a class="help-link" href="/glossary/?q={html.escape(termino)}" '
         f'title="{html.escape(tip)}">?<span class="sr-only">Ayuda sobre {html.escape(termino)}</span></a>'
@@ -796,7 +797,7 @@ def render(
 
 <body>
     <header class="topbar">
-        <h2>Dentour Protocol MT5 [Beta version v1.0]</h2>
+        <a href="/welcome" class="brand-link"><img src="/static/favicon.ico" alt="Dentour Protocol" class="brand-logo"><span>Dentour Protocol MT5 v5.11</span></a>
         <div class="topbar-actions">
             <nav class="topnav" aria-label="Navegación principal">
                 <a href="/" aria-current="page">Inicio</a>
@@ -935,6 +936,43 @@ def render(
 #methods get y post segun la funcion ---------------------------------------------------------------------------------------------------------------
 
 # Decorador FastAPI: registra una solicitud GET a la raíz y documenta que responde HTML.
+@app.get("/welcome", response_class=HTMLResponse)
+def welcome() -> HTMLResponse:
+    """Pantalla de presentación minimalista con selector de tema y acceso al dashboard."""
+    return HTMLResponse("""<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dentour Protocol MT5 v5.11</title>
+    <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
+    <script>(function(){try{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+    <link rel="stylesheet" href="/static/theme.css">
+</head>
+<body>
+    <main class="welcome-shell">
+        <button type="button" class="theme-toggle welcome-toggle" data-theme-toggle></button>
+        <section class="welcome-card">
+            <img src="/static/favicon.ico" alt="Dentour Protocol" class="welcome-logo">
+            <h1>Dentour Protocol MT5 v5.11</h1>
+            <p>Análisis de mercado, monitoreo de datos históricos y aprendizaje en un solo lugar.</p>
+            <a href="/" class="btn primary welcome-cta">Continuar</a>
+        </section>
+        <details class="welcome-credits">
+            <summary>Créditos</summary>
+            <ul>
+                <li>@Jose_salcedo</li>
+                <li>@brad goh (the trading geek)</li>
+                <li>@Frankztrades</li>
+            </ul>
+        </details>
+        <footer class="welcome-footer">Rialtower Productions 2027 Copyright</footer>
+    </main>
+    <script src="/static/theme.js" defer></script>
+</body>
+</html>""")
+
+
 @app.get("/", response_class=HTMLResponse)
 # Ruta GET inicial. Muestra el día actual de Colombia y selecciona M15 como temporalidad predeterminada.
 def home() -> HTMLResponse:
@@ -955,6 +993,7 @@ def ejecutar_ingesta_ui(
         fin_limpio = end_date.strip() if end_date else None
         fecha_limpia = fecha_ingesta.strip() if fecha_ingesta else None
 
+        # Solo aplica las fechas de rango cuando alguno de sus campos contiene texto.
         if inicio_limpio or fin_limpio:
             rango_inicio, rango_fin = resolver_rango_fechas_cot(
                 start_date=inicio_limpio,

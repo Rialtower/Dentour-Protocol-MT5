@@ -1,41 +1,9 @@
 # Glosario técnico
 
-## ASGI
-
-Interfaz usada por FastAPI y Uvicorn.
-
-## APIRouter
-
-Componente que agrupa rutas de un módulo.
-
-## Data Lake
-
-Repositorio de datos originales organizados por particiones.
-
-## Parquet
-
-Formato columnar comprimido.
-
-## Hive partitioning
-
-Convención `year=YYYY/month=MM/day=DD` reconocida por motores analíticos.
-
-## Arrow
-
-Modelo columnar interoperable utilizado por PyArrow y otras librerías.
-
-## join_asof
-
-Unión temporal que busca el último valor disponible anterior o igual a una observación.
-
-## rolling window
-
-Cálculo sobre una ventana móvil de observaciones anteriores.
-
-## Data leakage
-
-Uso accidental de información futura o del target dentro de las entradas.
-
-## OOM
-
-Fallo por memoria insuficiente.
+- **Data Lake Hive:** organización de archivos en carpetas `tipo/year=YYYY/month=MM/day=DD/*.parquet`.
+- **Intervalo semiabierto `[inicio, fin)`:** incluye el instante inicial y excluye el final para evitar duplicados en fronteras.
+- **Escritura atómica:** escribir primero un archivo temporal y sustituir el destino con `os.replace`.
+- **COT / UTC:** hora operativa de Colombia (`America/Bogota`, UTC-5) frente a Tiempo Universal Coordinado usado en disco.
+- **FOUC:** parpadeo visual de tema sin aplicar; evitado mediante el script inline de `<head>` que lee `localStorage["dentour-theme"]`.
+- **Tick volume:** número de actualizaciones de precio reportadas por MetaTrader 5 cuando no existe volumen centralizado.
+- **ZSTD:** algoritmo de compresión rápido y eficiente usado en los archivos Parquet.

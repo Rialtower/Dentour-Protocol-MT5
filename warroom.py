@@ -1,18 +1,8 @@
-"""War Room mensual de Dentour Protocol MT5.
+"""War Room mensual de Dentour Protocol MT5 (/war-room/).
 
-Estado funcional documentado en este archivo:
-- Valida que el periodo solicitado sea un mes calendario cerrado.
-- Convierte las fronteras del calendario COT a UTC.
-- Localiza las particiones M1 creadas por ingest.py.
-- Consulta archivos Parquet directamente mediante DuckDB.
-- Convierte timestamps a America/Bogota para calendario y presentación.
-- Calcula cobertura básica por día laborable de calendario.
-- Renderiza una interfaz HTML mínima.
-- No escribe resultados ni mantiene estado analítico entre solicitudes.
-
-Este módulo corresponde a la primera capa de War Room. Los indicadores
-financieros mensuales deben construirse sobre estos contratos y evitar cargar
-ticks mensuales completos en memoria.
+Analiza meses calendario completamente cerrados leyendo barras M1 desde el
+Data Lake Parquet mediante DuckDB en memoria (``:memory:``) y Polars, sin
+persistir resultados ni cargar ticks mensuales.
 """
 
 # Pospone la resolución de anotaciones para facilitar tipos modernos.
@@ -24,8 +14,6 @@ import html
 import logging
 # Lee variables de entorno para rutas y símbolo.
 import os
-# Proporciona nombres de meses para etiquetas legibles.
-from calendar import month_name
 # Reduce código repetitivo en contratos inmutables.
 from dataclasses import dataclass
 # Tipos de fecha, instantes, diferencias temporales y UTC.
@@ -59,16 +47,18 @@ DATA_LAKE_DIR: Final[Path] = Path(
     os.getenv("DATA_LAKE_DIR", "./data_lake")
 )
 
-# Archivo DuckDB local. En esta fase se usa como motor de conexión aunque las
-# consultas lean directamente los Parquet.
-DB_PATH: Final[str] = os.getenv(
-    "DB_PATH",
-    "./local_analytics.duckdb",
-)
-
 # Símbolo documentado por el módulo. La fase actual no lo usa en el SQL porque
 # las particiones ya corresponden al instrumento ingerido.
 SYMBOL: Final[str] = os.getenv("MT5_SYMBOL", "XAUUSDm")
+
+_MESES_ES: Final[tuple[str, ...]] = (
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+)
+_MESES_CORTOS: Final[tuple[str, ...]] = (
+    "ene", "feb", "mar", "abr", "may", "jun",
+    "jul", "ago", "sep", "oct", "nov", "dic",
+)
 
 # Zona operativa de Colombia y objeto reutilizable.
 TZ_COT_NAME: Final[str] = "America/Bogota"
@@ -101,13 +91,9 @@ class PeriodoMensual:
 
     @property
     def etiqueta(self) -> str:
-        """Devuelve una etiqueta como ``August 2026``.
+        """Devuelve una etiqueta en español como ``Agosto 2026``."""
 
-        ``calendar.month_name`` utiliza los nombres configurados por Python,
-        normalmente en inglés salvo configuración regional adicional.
-        """
-
-        return f"{month_name[self.month]} {self.year}"
+        return f"{_MESES_ES[self.month - 1]} {self.year}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -286,7 +272,7 @@ def construir_figura_mensual(analisis: AnalisisMensual, etiqueta: str) -> str:
             "Rango diario / ATR14",
         ),
     )
-    fig.add_trace(go.Scattergl(x=b["timestamp"], y=b["close"], name="Cierre M1", line={"color": "#e4e4e7", "width": 1}), row=1, col=1)
+    fig.add_trace(go.Scattergl(x=b["timestamp"], y=b["close"], name="Cierre M1", line={"color": "#64748b", "width": 1}), row=1, col=1)
     fig.add_trace(go.Scattergl(x=b["timestamp"], y=b["avwap"], name="AVWAP mensual", line={"color": "#3b82f6", "width": 2}), row=1, col=1)
     for nombre, valor in analisis.niveles.items():
         if nombre in {"Máximo mensual", "Mínimo mensual", "POC proxy"}:
@@ -300,17 +286,8 @@ def construir_figura_mensual(analisis: AnalisisMensual, etiqueta: str) -> str:
     return fig.to_html(full_html=False, include_plotlyjs="cdn")
 
 
-_MESES_ES: Final[tuple[str, ...]] = (
-    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
-)
-_MESES_CORTOS: Final[tuple[str, ...]] = (
-    "ene", "feb", "mar", "abr", "may", "jun",
-    "jul", "ago", "sep", "oct", "nov", "dic",
-)
-
-
 def _ayuda(termino: str, tip: str) -> str:
+    """Genera un enlace compacto ``?`` con tooltip apuntando al término en el glosario."""
     return (
         f'<a class="help-link" href="/glossary/?q={html.escape(termino)}" '
         f'title="{escape_tip(tip)}">?<span class="sr-only">Ayuda sobre {html.escape(termino)}</span></a>'
@@ -322,6 +299,7 @@ def escape_tip(texto: str) -> str:
 
 
 def _formatear_fecha_legible(valor: datetime | None) -> str:
+    """Formatea timestamps a texto breve legible en español (ej. ``1 ago 2026, 00:00``)."""
     if valor is None:
         return "Sin datos"
     mes_corto = _MESES_CORTOS[valor.month - 1]
@@ -784,7 +762,7 @@ article strong {{ font-size: 1.25rem; color: var(--accent); }}
 </head>
 <body>
 <header class="topbar">
-    <h2>War Room · Dentour Protocol MT5</h2>
+    <a href="/welcome" class="brand-link"><img src="/static/favicon.ico" alt="Dentour Protocol" class="brand-logo"><span>Dentour Protocol MT5 v5.11</span></a>
     <div class="topbar-actions">
         <nav class="topnav" aria-label="Navegación principal">
             <a href="/">Inicio</a>

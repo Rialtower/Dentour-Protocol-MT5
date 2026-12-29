@@ -1,27 +1,8 @@
 # Seguridad y datos sensibles
 
-## Secretos
-
-No versionar:
-
-- login y contraseña MT5;
-- servidor real;
-- `.env`;
-- tokens;
-- credenciales personales.
-
-## HTML
-
-Jinja2 escapa variables de forma predeterminada. `|safe` solo debe aplicarse a HTML interno generado de forma controlada.
-
-## SQL
-
-Usar parámetros y no concatenar valores del usuario.
-
-## Datos del broker
-
-Revisar términos antes de publicar históricos. Los Parquet no deben formar parte del repositorio.
-
-## Modelos
-
-No activar un modelo sin metadatos, métricas, esquema y procedencia temporal.
+- **Credenciales y secretos:** nunca versionar `.env`, tokens ni credenciales MT5. Solo `.env.example` forma parte del repositorio.
+- **HTML seguro:** todo texto dinámico o proveniente del usuario se escapa con `html.escape()` antes de insertarse en las vistas.
+- **SQL parametrizado:** todas las consultas DuckDB usan parámetros `?`, columnas explícitas y rutas resueltas; no se concatenan entradas del usuario.
+- **URLs externas:** `glossary.py` valida esquema `https`, host permitido de YouTube y formato de ID de 11 caracteres antes de generar `<iframe>`.
+- **Datos del bróker:** `data_lake/` y cualquier archivo Parquet/CSV/DuckDB están excluidos en `.gitignore`.
+- **Solo lectura informativa:** DPMT5 no incluye lógica de envío de órdenes ni gestión de capital.

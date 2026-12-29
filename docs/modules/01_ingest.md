@@ -1,57 +1,18 @@
-# Módulo de ingesta
+# Ingesta y MetaTrader 5 (`ingest.py`)
 
-## Propósito
+`ingest.py` es la **única frontera** del proyecto con el terminal MetaTrader 5.
 
-`ingest.py` es la única frontera entre DPMT5 y MetaTrader 5.
+## Capacidades principales
 
-## Responsabilidades
+- **Protección de medianoche COT:** rechaza el día en curso (`hoy_cot`) y fechas futuras; el límite máximo es ayer (`23:59:59 COT` / `hoy_cot 00:00 COT` exclusivo). Cuando no se pasa fecha, usa ayer COT por defecto.
+- **Rango personalizado:** `ejecutar_pipeline(..., start_date=..., end_date=...)` y los flags CLI `--start-date` y `--end-date` descargan múltiples días cerrados en una sola sesión MT5/lock, validando `start_date <= end_date`.
+- **Detección y arranque automático de MT5:** `_buscar_terminal_mt5()` revisa `MT5_TERMINAL_PATH` y rutas estándar de Windows; si MT5 no está abierto, `_inicializar_mt5()` lo lanza con `subprocess.Popen` y reintenta la conexión hasta verificar `terminal_info().connected == True` (timeout de 20 s).
+- **Integridad y concurrencia:** lock en memoria (`threading.Lock`) + lock en disco (`.ingest.lock`), filtro estricto `[inicio_utc, fin_utc)`, esquemas Arrow (`SCHEMA_BARRAS`, `SCHEMA_TICKS`), escritura atómica (`temporal` + `os.replace`), compresión ZSTD y auditoría posterior.
+- **Limpieza garantizada:** `mt5.shutdown()` y liberación de locks en `finally`.
 
-- inicializar MT5;
-- obtener barras y ticks;
-- convertir días COT a UTC;
-- normalizar columnas;
-- validar intervalos;
-- aplicar esquemas Arrow;
-- escribir Parquet ZSTD;
-- usar escritura atómica;
-- auditar archivos;
-- controlar concurrencia;
-- cerrar MT5 en `finally`.
+## Uso por CLI
 
-## Contrato diario
-
-```text
-Día COT
-→ inicio UTC incluido
-→ fin UTC excluido
+```powershell
+python ingest.py --fecha 2026-08-27
+python ingest.py --start-date 2026-08-01 --end-date 2026-08-05 --tipos m1,m15,h1
 ```
-
-Después de normalizar, deben conservarse únicamente filas:
-
-```python
-(timestamp >= inicio) & (timestamp < fin)
-```
-
-## Tipos
-
-### Barras
-
-M1, M15 y H1 con timestamp, OHLC, volumen, spread y volumen real.
-
-### Ticks
-
-Bid, ask, last, volumen y volumen real según disponibilidad del broker.
-
-## Fallos esperados
-
-- MT5 no inicializa;
-- símbolo inexistente;
-- histórico no descargado;
-- día sin mercado;
-- DataFrame vacío;
-- archivo ya bloqueado;
-- esquema incompatible.
-
-## Regla arquitectónica
-
-`app.py`, `warroom.py` y `research/` nunca deben llamar directamente a MetaTrader 5.

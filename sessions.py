@@ -294,8 +294,7 @@ def add_session_columns(
             .otherwise(timestamp.dt.date())
         )
 
-        # El módulo 1440 convierte, por ejemplo, 00:30 dentro de una sesión
-        # 22:00-02:00 en 150 minutos desde el inicio.
+        # Convierte, por ejemplo, 00:30 en una sesión 22:00-02:00 en 150 minutos transcurridos.
         minute_of_session = (
             local_minutes - start_minutes
         ) % 1440

@@ -281,6 +281,7 @@ def _inicializar_mt5(
     timeout_seconds: float = _MT5_CONNECT_TIMEOUT_SECONDS,
     poll_seconds: float = _MT5_CONNECT_POLL_SECONDS,
 ) -> None:
+    # Evita lanzar MT5 si ya responde y está conectado; si no, lo arranca y espera conexión.
     ruta = _buscar_terminal_mt5()
     iniciado = mt5.initialize(path=str(ruta)) if ruta is not None else mt5.initialize()
 
@@ -298,6 +299,7 @@ def _inicializar_mt5(
                 f"No se pudo iniciar MetaTrader 5 desde {ruta}: {exc}"
             ) from exc
 
+    # Espera hasta timeout_seconds verificando enlace IPC y estado connected del bróker.
     if not (iniciado and _mt5_esta_conectado()):
         deadline = time_mod.monotonic() + timeout_seconds
         while time_mod.monotonic() < deadline:

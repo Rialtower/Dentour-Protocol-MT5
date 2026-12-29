@@ -1,28 +1,10 @@
-# War Room
+# War Room mensual (`warroom.py`)
 
-## Propósito
+Router montado en `/war-room/` orientado al análisis descriptivo de meses calendario cerrados usando únicamente barras M1.
 
-War Room describe meses calendario cerrados sin generar predicciones.
+## Flujo y características
 
-## Restricciones
-
-- rechaza mes actual y futuros;
-- consulta Parquet directamente;
-- computa on-the-fly;
-- evita ticks mensuales completos en memoria;
-- agrega primero con DuckDB.
-
-## Análisis
-
-- Composite Volume Profile aproximado con M1;
-- AVWAP mensual y semanal;
-- CVD;
-- ATR;
-- expansión mensual;
-- PMH, PML, PWH y PWL;
-- sweeps;
-- contexto de liquidez.
-
-## Interpretación
-
-Los niveles son descripciones del histórico. No representan recomendaciones ni garantías.
+- Valida que el mes solicitado esté completamente cerrado en `America/Bogota`.
+- Localiza particiones M1 Hive por fecha COT y consulta con **`duckdb.connect(":memory:")`** (cerrada en `finally`) filtrando por timestamps UTC `[inicio, fin)`.
+- Calcula en Polars: `AVWAP` mensual, `CVD` proxy, perfil de volumen proxy (`POC`), `ATR14`, expansión diaria y barridos de niveles diarios previos (`Sweeps`).
+- Presenta nombres de mes en español, fechas legibles (`1 ago 2026, 00:00`), detalles técnicos ISO/UTC colapsados en `<details>`, tooltips `?` enlazados a `/glossary/` y botón de carga en el selector.

@@ -1,3 +1,10 @@
+"""Monitor de cobertura del Data Lake Parquet (/datalake/) de Dentour Protocol MT5.
+
+Inspecciona únicamente nombres de carpetas Hive (``year=YYYY/month=MM/day=DD``)
+y presencia de archivos ``*.parquet`` para reportar días almacenados y faltantes
+sin abrir el contenido de los datos.
+"""
+
 from __future__ import annotations
 
 import os
@@ -19,6 +26,7 @@ _PARTICION = re.compile(r"year=(\d{4})/month=(\d{2})/day=(\d{2})")
 
 
 def scan_datalake(base_dir: str | Path = DATA_LAKE_DIR) -> dict:
+    """Escanea particiones Hive válidas y calcula días presentes y faltantes hasta ayer (UTC)."""
     hoy = datetime.now(timezone.utc).date()
     ayer = hoy - timedelta(days=1)
     resultado: dict[str, dict[str, dict]] = {}
@@ -27,6 +35,7 @@ def scan_datalake(base_dir: str | Path = DATA_LAKE_DIR) -> dict:
         raiz = Path(base_dir) / tf
         meses: dict[tuple[int, int], set[date]] = {}
 
+        # Valida la estructura exacta year=YYYY/month=MM/day=DD y evita contar carpetas vacías.
         for carpeta in raiz.glob("year=*/month=*/day=*"):
             match = _PARTICION.fullmatch(carpeta.relative_to(raiz).as_posix())
             if not match or not any(p.is_file() for p in carpeta.glob("*.parquet")):
@@ -40,6 +49,7 @@ def scan_datalake(base_dir: str | Path = DATA_LAKE_DIR) -> dict:
         resultado[tf] = {}
         for (anio, mes), dias in sorted(meses.items()):
             inicio = date(anio, mes, 1)
+            # Limita el mes en curso hasta ayer para no marcar hoy ni días futuros como faltantes.
             fin = min(date(anio, mes, monthrange(anio, mes)[1]), ayer)
             esperados = (inicio + timedelta(days=i) for i in range((fin - inicio).days + 1))
             resultado[tf][f"{anio:04d}-{mes:02d}"] = {
@@ -65,6 +75,7 @@ def _tarjeta_mes(mes: str, info: dict) -> str:
 
 @router.get("/", response_class=HTMLResponse)
 def ver_estado(timeframe: str | None = Query(None, max_length=10)) -> HTMLResponse:
+    """Renderiza el resumen de cobertura por temporalidad y mes (422 si ``timeframe`` es inválido)."""
     seleccion = (timeframe or "").strip().lower()
     if seleccion and seleccion not in TIMEFRAMES:
         raise HTTPException(422, f"timeframe debe ser uno de: {', '.join(TIMEFRAMES)}")
@@ -116,7 +127,7 @@ i{{display:inline-block;min-width:24px;margin:2px;padding:2px 5px;border-radius:
 </head>
 <body>
 <header class="topbar">
-<h1>Data Lake</h1>
+<a href="/welcome" class="brand-link"><img src="/static/favicon.ico" alt="Dentour Protocol" class="brand-logo"><span>Dentour Protocol MT5 v5.11</span></a>
 <div class="topbar-actions">
 <nav class="topnav" aria-label="Navegación principal">
 <a href="/">Inicio</a>
@@ -129,6 +140,7 @@ i{{display:inline-block;min-width:24px;margin:2px;padding:2px 5px;border-radius:
 </div>
 </header>
 <main>
+<h1>Data Lake</h1>
 <nav class="filters">{filtros}</nav>
 <p class="legend" role="note">
 <span><i class="legend-dot ok" aria-hidden="true"></i><b>Verde</b> = datos guardados</span>

@@ -1,90 +1,21 @@
 # Arquitectura del sistema
 
-## Componentes principales
-
 ```text
-app.py
-├── instancia FastAPI
-├── dashboard diario
-├── navegación
-├── routers War Room y Research
-└── recursos estáticos
-
-ingest.py
-├── conexión MT5
-├── extracción
-├── normalización
-├── esquema Arrow
-└── escritura Parquet
-
-warroom.py
-└── análisis mensual cerrado
-
-sessions.py
-└── contrato horario compartido
-
-research/
-├── api.py
-├── contracts.py
-├── data_access.py
-├── features.py
-├── targets.py
-├── dataset.py
-├── baselines.py
-├── validation.py
-├── models.py
-└── evaluation.py
+app.py (FastAPI + /, /welcome, /analizar, /ejecutar_ingesta, /resultado)
+├── static/                 (theme.css, theme.js, favicon.ico)
+├── warroom.py              (router /war-room/)
+├── news.py                 (router /news/)
+├── datalake_status.py      (router /datalake/)
+├── glossary.py             (router /glossary/)
+├── sessions.py             (contrato compartido SessionWindow)
+└── ingest.py               (única frontera con MetaTrader 5)
+        └── data_lake/      (Parquet ZSTD particionado estilo Hive)
 ```
 
-## Responsabilidades y fronteras
+## Separación de responsabilidades
 
-### `ingest.py`
-
-Es la única frontera con MetaTrader 5. Ningún módulo analítico debe descargar directamente desde el terminal.
-
-### Data Lake
-
-Es la única fuente histórica de verdad. Research no mantiene copias de Parquet dentro de su paquete.
-
-### DuckDB
-
-Lee, filtra, ordena y agrega antes de transferir grandes resultados.
-
-### Polars
-
-Ejecuta transformaciones columnares, features, targets y datasets.
-
-### Pandas
-
-Se limita a normalización puntual y tablas pequeñas para HTML.
-
-### FastAPI
-
-Administra rutas y solicitudes. No debe ejecutar entrenamientos extensos como efecto accidental de actualizar una página.
-
-## Dependencias entre módulos
-
-```text
-sessions.py
-  ↑        ↑        ↑
-app.py  warroom.py  research/
-
-research/contracts.py
-      ↓
-data_access.py
-      ↓
-features.py
-      ↓
-targets.py
-      ↓
-dataset.py
-      ├── baselines.py
-      ├── validation.py
-      └── models.py
-               ↓
-          evaluation.py
-```
-
-## Principio de dirección única
-
-Los módulos inferiores no deben importar componentes de interfaz. Por ejemplo, `features.py` no debe importar FastAPI ni plantillas HTML.
+1. **Adquisición:** solo `ingest.py` importa `MetaTrader5`, lanza el terminal si está cerrado y escribe archivos Parquet auditados.
+2. **Almacenamiento:** `data_lake/{m1,m15,h1,ticks}/year=YYYY/month=MM/day=DD/*.parquet` es la única fuente de verdad histórica.
+3. **Consulta y cálculo:** DuckDB lee Parquet directamente (`:memory:` en solo lectura en `warroom.py` y `news.py`; archivo configurable `DB_PATH` en `app.py`), Polars realiza las transformaciones y Pandas genera únicamente tablas HTML pequeñas.
+4. **Presentación:** FastAPI devuelve HTML unificado con `static/theme.css` y `static/theme.js` (modo oscuro/claro persistente, sincronización de tema en Plotly y navegación global).
+5. **Coordinación:** `SYNC.md` actúa como fuente única de verdad para el equipo y los agentes (Gemini, Claude y GitHub Copilot).

@@ -1,3 +1,9 @@
+"""Glosario financiero y videos educativos (/glossary/) de Dentour Protocol MT5.
+
+Permite buscar términos sin distinguir tildes ni mayúsculas, filtrar por
+categoría y embeber únicamente URLs válidas de YouTube sobre HTTPS.
+"""
+
 from __future__ import annotations
 
 import re
@@ -85,11 +91,25 @@ YOUTUBE_VIDEOS: list[dict[str, str]] = [
     },
 ]
 
+REPOSITORY_URL = "https://REEMPLAZAR_CON_TU_LINK"
+
 _HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com"}
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 
 
+def _valid_https_url(url: str) -> str | None:
+    """Acepta únicamente enlaces con esquema ``https://`` y host no vacío."""
+    try:
+        parsed = urlparse(url.strip())
+    except ValueError:
+        return None
+    if parsed.scheme != "https" or not parsed.netloc:
+        return None
+    return url.strip()
+
+
 def _embed_url(url: str) -> str | None:
+    """Valida host HTTPS de YouTube e ID de 11 caracteres antes de permitir el iframe."""
     try:
         parsed = urlparse(url.strip())
     except ValueError:
@@ -113,6 +133,7 @@ def _embed_url(url: str) -> str | None:
 
 
 def _normalizar(texto: str) -> str:
+    """Pasa a minúsculas y elimina marcas diacríticas para búsquedas insensibles a tildes."""
     descompuesto = unicodedata.normalize("NFKD", texto.casefold())
     return "".join(c for c in descompuesto if not unicodedata.combining(c))
 
@@ -145,6 +166,7 @@ def ver_glosario(
     q: str | None = Query(None, max_length=100),
     cat: str | None = Query(None, max_length=40),
 ) -> HTMLResponse:
+    """Filtra el glosario por texto y categoría, y colapsa videos aún pendientes."""
     consulta = (q or "").strip()
     categoria = (cat or "").strip()
     filtro = _normalizar(consulta)
@@ -199,6 +221,20 @@ def ver_glosario(
             f'</details>'
         )
 
+    repo_url = _valid_https_url(REPOSITORY_URL)
+    repo_banner_html = (
+        f'<div class="repo-banner">'
+        f'<div class="repo-banner-info">'
+        f'<strong>Repositorio de información</strong>'
+        f'<p>Accede a documentos, guías y material adicional.</p>'
+        f'</div>'
+        f'<a href="{escape(repo_url, quote=True)}" target="_blank" rel="noopener noreferrer" '
+        f'class="repo-banner-btn">Abrir repositorio ↗</a>'
+        f'</div>'
+        if repo_url
+        else ""
+    )
+
     return HTMLResponse(f"""<!doctype html>
 <html lang="es">
 <head>
@@ -219,7 +255,7 @@ iframe,.empty{{width:100%;aspect-ratio:16/9;border:0;border-radius:8px}}
 </head>
 <body>
 <header class="topbar">
-<h1>Glosario y Videos</h1>
+<a href="/welcome" class="brand-link"><img src="/static/favicon.ico" alt="Dentour Protocol" class="brand-logo"><span>Dentour Protocol MT5 v5.11</span></a>
 <div class="topbar-actions">
 <nav class="topnav" aria-label="Navegación principal">
 <a href="/">Inicio</a>
@@ -232,6 +268,7 @@ iframe,.empty{{width:100%;aspect-ratio:16/9;border:0;border-radius:8px}}
 </div>
 </header>
 <main>
+<h1>Glosario y Videos</h1>
 <form method="get" action="/glossary/">
 {input_cat}
 <input type="search" name="q" value="{escape(consulta)}" maxlength="100" placeholder="Buscar término…">
@@ -241,6 +278,7 @@ iframe,.empty{{width:100%;aspect-ratio:16/9;border:0;border-radius:8px}}
 <nav class="chip-bar" aria-label="Filtrar por categoría">{chips}</nav>
 <section class="grid">{tarjetas}</section>
 {videos_html}
+{repo_banner_html}
 </main>
 <script src="/static/theme.js" defer></script>
 </body>

@@ -2,65 +2,24 @@
 
 ## Zonas horarias
 
-- Almacenamiento y uniones: UTC.
-- Calendario operativo: `America/Bogota`.
-- Referencia del servidor del broker: `Europe/Athens`.
+- **Almacenamiento y filtrado SQL:** `UTC` (`timestamp` en Parquet con tipo Arrow `timestamp[us, tz=UTC]`).
+- **Calendario operativo y visualización:** `America/Bogota` (`COT`, UTC-5 sin horario de verano).
+- **Contraste del servidor del broker:** `Europe/Athens` (`EET/EEST` con horario de verano), solo en la tabla horaria del dashboard diario (`app.py`).
 
 ## Intervalos semiabiertos
 
-DPMT5 utiliza:
+Toda extracción y consulta usa:
 
 ```text
 [inicio, fin)
 ```
 
-La frontera inicial se incluye y la final se excluye. Esto evita que una barra de medianoche aparezca simultáneamente en dos particiones.
+El límite inicial se incluye y el final se excluye para evitar duplicar barras en fronteras diarias o mensuales.
 
-## Apertura y disponibilidad
+## Protección de medianoche COT
 
-MetaTrader 5 identifica normalmente una barra por su apertura.
+`ingest.py` no permite descargar el día en curso (`hoy_cot`) antes de medianoche COT ni fechas futuras. El límite máximo permitido es ayer (`23:59:59 COT`, equivalente a `hoy_cot 00:00 COT` como extremo exclusivo).
 
-```text
-M1  abre en t y queda cerrada en t + 1 minuto
-M15 abre en t y queda cerrada en t + 15 minutos
-H1  abre en t y queda cerrada en t + 60 minutos
-```
+## Sesiones dinámicas
 
-DPMT5 conserva:
-
-```text
-timestamp_utc
-observation_time_utc
-```
-
-El primero representa apertura. El segundo representa disponibilidad para Research.
-
-## Sesiones
-
-La apertura M15 determina si una barra pertenece a la sesión. El cierre confirmado determina `minute_of_session`.
-
-Ejemplo Nueva York:
-
-```text
-Sesión:             07:00-10:00
-Apertura M15:       07:00
-Cierre confirmado:  07:15
-minute_of_session:  15
-```
-
-## Targets y horizonte
-
-Para una observación en `09:00` con horizonte de 60 minutos:
-
-```text
-09:00 + 60 = 10:00
-```
-
-El target cabe dentro de una sesión que termina a las 10:00. Una observación en 09:15 queda excluida porque su horizonte termina a las 10:15.
-
-## Prevención de look-ahead
-
-- Features usan información disponible hasta el instante de observación.
-- H1 se une únicamente después de estar completamente cerrada.
-- Targets pueden mirar al futuro, pero nunca formar parte de X.
-- Train nunca puede utilizar resultados que invadan validation o test.
+`sessions.py` centraliza los presets `asia` (19:00–23:00), `london` (02:00–05:00), `new_york` (07:00–10:00), `full_day` (00:00–00:00) y `custom`. Si una sesión cruza medianoche (ej. `22:00–02:00`), `session_date` conserva el día en que comenzó la sesión.

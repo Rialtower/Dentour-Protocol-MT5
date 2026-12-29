@@ -1,3 +1,10 @@
+"""Panel mensual de novedades (/news/) de Dentour Protocol MT5.
+
+Consulta barras M1 del mes en curso (o un mes histórico) y del mes anterior
+usando DuckDB en memoria y Polars, calcula métricas descriptivas de rango,
+volumen y sesgo direccional, y renderiza HTML escapado con el tema común.
+"""
+
 from __future__ import annotations
 
 import os
@@ -43,6 +50,7 @@ def _mes_vecino(year: int, month: int, delta: int) -> tuple[int, int]:
 
 
 def obtener_rango_mes_en_curso(fecha_ref: date | None = None) -> tuple[date, date]:
+    """Devuelve ``(inicio, fin)`` COT del mes de referencia (tope hoy si es el mes actual)."""
     hoy = datetime.now(_TZ).date()
     ref = fecha_ref or hoy
     inicio = ref.replace(day=1)
@@ -53,12 +61,14 @@ def obtener_rango_mes_en_curso(fecha_ref: date | None = None) -> tuple[date, dat
 
 
 def cargar_m1_rango(inicio: date, fin: date) -> pl.DataFrame:
+    """Lee particiones Hive M1 en DuckDB ``:memory:`` y filtra ``[inicio, fin]`` en COT."""
     vacio = pl.DataFrame(schema=_SCHEMA)
     if fin < inicio:
         return vacio
 
     desde = datetime.combine(inicio, time.min, _TZ)
     hasta = datetime.combine(fin + timedelta(days=1), time.min, _TZ)
+    # Convierte el rango COT a fechas UTC para cubrir particiones desplazadas por huso horario.
     dia = desde.astimezone(timezone.utc).date()
     ultimo = hasta.astimezone(timezone.utc).date()
 
@@ -70,6 +80,7 @@ def cargar_m1_rango(inicio: date, fin: date) -> pl.DataFrame:
     if not archivos:
         return vacio
 
+    # DuckDB lee solo los Parquet descubiertos en memoria para evitar bloqueos en disco.
     con = duckdb.connect(":memory:")
     try:
         con.execute("SET TimeZone='UTC'")
@@ -80,8 +91,10 @@ def cargar_m1_rango(inicio: date, fin: date) -> pl.DataFrame:
     finally:
         con.close()
 
+    # Compatibilidad con archivos que traigan tick_volume en lugar de volume.
     volumenes = [c for c in ("tick_volume", "volume") if c in df.columns]
     ts = pl.col("timestamp")
+    # Trata timestamps ingenuos como UTC antes de convertir a zona operativa COT.
     if df.schema["timestamp"].time_zone is None:
         ts = ts.dt.replace_time_zone("UTC")
 
@@ -124,6 +137,7 @@ def _metricas(df: pl.DataFrame) -> dict:
 
 
 def _sesgo(df: pl.DataFrame, m: dict) -> tuple[float, str]:
+    """Calcula un índice descriptivo [-100, 100] combinando posición, impulso y balance de velas."""
     rango = m["maximo"] - m["minimo"]
     posicion = (m["cierre"] - m["minimo"]) / rango * 2 - 1 if rango else 0.0
     impulso = (m["cierre"] - m["apertura"]) / rango if rango else 0.0
@@ -146,6 +160,7 @@ def _sesgo(df: pl.DataFrame, m: dict) -> tuple[float, str]:
 
 
 def calcular_resumen_novedades(df_actual: pl.DataFrame, df_previo: pl.DataFrame | None = None) -> dict:
+    """Resume métricas del periodo y variación porcentual respecto al mes previo."""
     if df_actual.is_empty():
         return {"disponible": False}
 
@@ -271,7 +286,7 @@ li{{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px s
 </head>
 <body>
 <header class="topbar">
-<h1>{escape(titulo)}</h1>
+<a href="/welcome" class="brand-link"><img src="/static/favicon.ico" alt="Dentour Protocol" class="brand-logo"><span>Dentour Protocol MT5 v5.11</span></a>
 <div class="topbar-actions">
 <nav class="topnav" aria-label="Navegación principal">
 <a href="/">Inicio</a>
@@ -284,6 +299,7 @@ li{{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px s
 </div>
 </header>
 <main>
+<h1>{escape(titulo)}</h1>
 {nav_meses}
 <p title="{escape(OPERATING_TIMEZONE)}">{escape(inicio.isoformat())} → {escape(fin.isoformat())} · Hora Colombia</p>
 {cuerpo}
@@ -298,6 +314,7 @@ def ver_novedades(
     year: int | None = Query(None, ge=2000, le=2100),
     month: int | None = Query(None, ge=1, le=12),
 ) -> HTMLResponse:
+    """Renderiza el panel de novedades para el mes solicitado (o el actual en COT)."""
     hoy = datetime.now(_TZ).date()
     inicio, fin = obtener_rango_mes_en_curso(date(year or hoy.year, month or hoy.month, 1))
     df_actual = cargar_m1_rango(inicio, fin)

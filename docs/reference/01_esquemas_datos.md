@@ -1,49 +1,23 @@
 # Esquemas de datos
 
-## Barras
+Todos los archivos del Data Lake usan compresión **ZSTD** (Parquet v2.6), estadísticas por columna y timestamps `timestamp[us, tz=UTC]`, sin valores nulos permitidos.
 
-```text
-timestamp
-timestamp_utc
-timestamp_cot
-open
-high
-low
-close
-volume
-spread
-real_volume
-```
+## `SCHEMA_BARRAS` (`m1`, `m15`, `h1`)
 
-Los nombres exactos pueden variar entre la capa persistida y la capa normalizada. Research trabaja con `timestamp_utc` y `timestamp_cot`.
+| Columna | Tipo Arrow | Descripción |
+|---|---|---|
+| `timestamp` | `timestamp[us, tz=UTC]` | Hora de apertura de la barra en UTC |
+| `open`, `high`, `low`, `close` | `float64` | Precios OHLC |
+| `volume` | `int64` | Volumen de ticks (`tick_volume` de MT5) |
+| `spread` | `int32` | Spread reportado por MT5 |
+| `real_volume` | `int64` | Volumen real si el bróker lo entrega |
 
-## Ticks
+## `SCHEMA_TICKS` (`ticks`)
 
-```text
-timestamp
-bid
-ask
-last
-volume
-volume_real
-```
-
-## Dataset Research
-
-### Identificadores
-
-```text
-observation_id
-observation_time_utc
-session_code
-session_date
-minute_of_session
-```
-
-### Features
-
-Listado versionado en `FeatureBuildReport`.
-
-### Targets
-
-Listado versionado en `TargetBuildReport`.
+| Columna | Tipo Arrow | Descripción |
+|---|---|---|
+| `timestamp` | `timestamp[us, tz=UTC]` | Instante del tick (ms si `time_msc` está disponible) |
+| `bid`, `ask` | `float64` | Cotizaciones estrictamente positivas (`ask >= bid`) |
+| `last` | `float64` | Último precio operado (o `0` si no aplica) |
+| `volume`, `volume_real` | `float64` | Volumen del tick y volumen real |
+| `flags` | `uint32` | Banderas de cambio de MT5 |

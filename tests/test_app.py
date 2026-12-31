@@ -1,9 +1,10 @@
-import pytest
+import unittest
+
+from fastapi import FastAPI
+
+import app as app_module
 
 
-
-@pytest.mark.skip(
-    reason="app.py debe repararse antes de importarlo"
-)
-def test_aplicacion_pendiente_de_reparacion() -> None:
-    pass
+class TestApp(unittest.TestCase):
+    def test_app_es_instancia_fastapi(self) -> None:
+        self.assertIsInstance(app_module.app, FastAPI)

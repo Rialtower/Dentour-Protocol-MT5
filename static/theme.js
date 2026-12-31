@@ -325,8 +325,12 @@
                 if (endInput && e) {
                     endInput.value = e;
                 }
-                if (summary && s && e) {
-                    summary.textContent = "· " + s + "–" + e + " (Hora Colombia)";
+                if (summary) {
+                    if (code === "full_day") {
+                        summary.textContent = "· Día completo (Hora Colombia)";
+                    } else if (s && e) {
+                        summary.textContent = "· " + s + "–" + e + " (Hora Colombia)";
+                    }
                 }
             });
         }

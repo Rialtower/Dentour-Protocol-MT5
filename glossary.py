@@ -75,23 +75,24 @@ GLOSSARY_TERMS: list[dict[str, str]] = [
 
 YOUTUBE_VIDEOS: list[dict[str, str]] = [
     {
-        "title": "Introducción al VWAP",
-        "description": "Cómo leer el VWAP durante la sesión.",
+        "title": "MetaTrader 5 y estrategia",
+        "description": "Origen en Brad Goh, qué implica operar oro (XAUUSDm), bases del trading, uso de MT5 y Dentour Visual Helper.",
         "url": "https://www.youtube.com/watch?v=REEMPLAZAR_1",
     },
     {
-        "title": "Perfil de volumen",
-        "description": "Identificar zonas HVN y LVN.",
+        "title": "Backtesting y GoCharting",
+        "description": "Qué es el backtesting, GoCharting como alternativa a TradingView y pasos para registrar tu seguimiento.",
         "url": "https://youtu.be/REEMPLAZAR_2",
     },
     {
-        "title": "Barridos de liquidez",
-        "description": "Reconocer un sweep y su confirmación.",
+        "title": "Dentour Protocol y apoyo",
+        "description": "Ecosistema completo (Drive y Notebook), instalación, uso de la app y mensaje para tu proceso en trading.",
         "url": "https://youtu.be/REEMPLAZAR_3",
     },
 ]
 
 REPOSITORY_URL = "https://REEMPLAZAR_CON_TU_LINK"
+NOTEBOOK_URL = "https://REEMPLAZAR_CON_TU_NOTEBOOK"
 SUPPORT_PHONE_DISPLAY = "+57 3052984361"
 SUPPORT_WHATSAPP_URL = "https://wa.me/573052984361"
 
@@ -166,7 +167,7 @@ def _tarjeta_video(item: dict[str, str]) -> str:
         'referrerpolicy="strict-origin-when-cross-origin" '
         'allow="encrypted-media; picture-in-picture" allowfullscreen></iframe>'
         if embed
-        else '<div class="empty">Video pendiente</div>'
+        else '<div class="empty">Próximamente disponible</div>'
     )
     return (
         f'<article class="card">{media}<h3>{escape(item["title"])}</h3>'
@@ -228,8 +229,8 @@ def ver_glosario(
         videos_html += f'<h2>Videos</h2><section class="grid">{"".join(map(_tarjeta_video, publicados))}</section>'
     if pendientes:
         videos_html += (
-            f'<details class="tech-details" style="margin-top:20px">'
-            f'<summary>Videos pendientes ({len(pendientes)})</summary>'
+            f'<details class="tech-details" style="margin-top:20px" open>'
+            f'<summary>Guías en video ({len(pendientes)})</summary>'
             f'<section class="grid">{"".join(map(_tarjeta_video, pendientes))}</section>'
             f'</details>'
         )
@@ -245,6 +246,20 @@ def ver_glosario(
         f'class="repo-banner-btn">Abrir repositorio ↗</a>'
         f'</div>'
         if repo_url
+        else ""
+    )
+
+    notebook_url = _valid_https_url(NOTEBOOK_URL)
+    notebook_banner_html = (
+        f'<section class="glossary-notebook-banner" aria-label="Asistente IA Notebook">'
+        f'<div class="glossary-notebook-copy">'
+        f'<h3 class="glossary-notebook-title">Asistente IA · Notebook</h3>'
+        f'<p class="glossary-notebook-desc">¿Dudas sobre la plataforma o la estrategia? Pregunta al asistente basado en la documentación y apuntes oficiales de Dentour Protocol. (Requiere cuenta de Google.)</p>'
+        f'</div>'
+        f'<a class="glossary-notebook-btn" href="{escape(notebook_url, quote=True)}" '
+        f'target="_blank" rel="noopener noreferrer">Abrir Notebook ↗</a>'
+        f'</section>'
+        if notebook_url
         else ""
     )
 
@@ -270,7 +285,7 @@ def ver_glosario(
 <title>Glosario</title>
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
 <script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
-<link rel="stylesheet" href="/static/theme.css?v=3">
+<link rel="stylesheet" href="/static/theme.css?v=6">
 <style>
 form{{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}}
 input[type="search"]{{flex:1;min-width:200px}}
@@ -306,6 +321,7 @@ iframe,.empty{{width:100%;aspect-ratio:16/9;border:0;border-radius:8px}}
 <section class="grid">{tarjetas}</section>
 {videos_html}
 {repo_banner_html}
+{notebook_banner_html}
 {support_banner_html}
 </main>
 <script src="/static/theme.js?v=2" defer></script>

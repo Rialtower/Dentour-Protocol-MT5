@@ -19,7 +19,7 @@
 # -----------------------------------------------------------------------------
 
 # Framework principal. Gestiona app.py, formularios, rutas HTML, APIRouter,
-# documentacion OpenAPI y los modulos /war-room/ y /research/.
+# documentacion OpenAPI y los modulos /war-room/ 
 fastapi==0.141.1
 
 # Servidor ASGI utilizado para ejecutar FastAPI.

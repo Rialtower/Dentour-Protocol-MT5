@@ -270,7 +270,7 @@ def _render(resumen: dict, inicio: date, fin: date) -> str:
 <title>{escape(titulo)}</title>
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
 <script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
-<link rel="stylesheet" href="/static/theme.css?v=3">
+<link rel="stylesheet" href="/static/theme.css?v=6">
 <style>
 .card{{margin-top:12px}}
 .card small,.card strong,.card span{{display:block}}

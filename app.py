@@ -130,7 +130,7 @@ logger = logging.getLogger("app")
 app = FastAPI(
     title="Dentour Dashboard MT5",
     description="Analytics & Data Lake for MetaTrader 5",
-    version="0.5.0" 
+    version="5.11" 
     )
 # Incluye los routers de los módulos independientes.
 app.include_router(warroom_router)
@@ -156,7 +156,7 @@ TIMEFRAMES: Final[tuple[str, ...]] = ("h1", "m15", "m1")
 # Retorna la conexión abierta; quien llama es responsable de cerrarla, preferiblemente dentro de `finally`.
 def conexion() -> duckdb.DuckDBPyConnection:
     # Abre o crea el archivo DuckDB configurado.
-    con = duckdb.connect(DB_PATH)
+    con = duckdb.connect(":memory:")
     # Limita DuckDB a cuatro hilos de trabajo para controlar el uso de CPU.
     con.execute("PRAGMA threads=4")     # no mover excepto que los datos sean mayores a 5 dias
     # Establece un máximo de memoria para DuckDB; no reserva 8 GB de inmediato.
@@ -686,7 +686,7 @@ def render(
 
     <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
     <script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
-    <link rel="stylesheet" href="/static/theme.css?v=4">
+    <link rel="stylesheet" href="/static/theme.css?v=6">
 
     <style>
         .control-panel {{
@@ -960,7 +960,7 @@ def welcome() -> HTMLResponse:
     <title>Dentour Protocol MT5 v5.11</title>
     <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
     <script>(function(){try{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
-    <link rel="stylesheet" href="/static/theme.css?v=3">
+    <link rel="stylesheet" href="/static/theme.css?v=6">
 </head>
 <body>
     <main class="welcome-shell">
@@ -969,13 +969,13 @@ def welcome() -> HTMLResponse:
             <section class="welcome-card">
                 <img src="/static/favicon.ico" alt="Dentour Protocol" class="welcome-logo">
                 <h1>Dentour Protocol MT5 v5.11</h1>
-                <p>Análisis de mercado, monitoreo de datos históricos y aprendizaje en un solo lugar.</p>
+                <p>Análisis de mercado, monitoreo de datos históricos y aprendizaje en un solo lugar.<br><span class="welcome-subtitle-credit">Una integración de Rialtower Productions</span></p>
                 <a href="/" class="btn primary welcome-cta">Continuar</a>
             </section>
 
             <aside class="welcome-quote-border" aria-label="Frase destacada de Dentour Protocol">
                 <div class="welcome-quote-inner">
-                    <p class="welcome-quote-text">&ldquo;Donde el ojo ve azar, el patrón lee la realidad. Dentour es el momento en que dejas de adivinar y empiezas a ver&rdquo;</p>
+                    <p class="welcome-quote-text">&ldquo;Donde el ojo ve azar, el patrón lee la realidad. Dentour es el momento en que dejas de adivinar y empiezas a ver realmente&rdquo;</p>
                 </div>
             </aside>
         </div>
@@ -1043,7 +1043,11 @@ def ejecutar_ingesta_ui(
             or (datetime.now(TZ_COT).date() - timedelta(days=1)).isoformat()
         )
         # Vuelve al dashboard con el error visible y valores predeterminados seguros.
-        return render(fecha_fallback, "m15", f"Fallo de ingesta: {exc}")
+        return render(
+            fecha_fallback,
+            "m15",
+            "No se pudo completar la descarga de datos históricos. Revisa la conexión con MetaTrader 5 y la fecha seleccionada, e inténtalo de nuevo.",
+        )
 
 
 # Registra la página GET de resultados utilizada tras la redirección.
@@ -1116,6 +1120,21 @@ def analizar(
         sesion = resolver_sesion(session_code, session_start, session_end)
         # Valida y convierte YYYY-MM-DD a un objeto date.
         dia = date.fromisoformat(fecha)
+        hoy_cot = datetime.now(TZ_COT).date()
+        if dia > hoy_cot:
+            ayer_cot = (hoy_cot - timedelta(days=1)).isoformat()
+            return render(
+                fecha, tf,
+                f"No es posible analizar una fecha futura ({dia.isoformat()}). Selecciona una fecha cerrada hasta {ayer_cot}.",
+                session_code=session_code, session_start=session_start, session_end=session_end,
+            )
+        if dia == hoy_cot:
+            ayer_cot = (hoy_cot - timedelta(days=1)).isoformat()
+            return render(
+                fecha, tf,
+                f"No es posible analizar el día en curso en COT ({dia.isoformat()}) porque la jornada aún no ha cerrado. Selecciona una fecha cerrada hasta {ayer_cot}.",
+                session_code=session_code, session_start=session_start, session_end=session_end,
+            )
         # Abre DuckDB después de validar entradas.
         con = conexion()
         try:

@@ -723,7 +723,7 @@ def render_war_room(
 <title>War Room | Dentour Protocol MT5</title>
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
 <script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
-<link rel="stylesheet" href="/static/theme.css?v=3">
+<link rel="stylesheet" href="/static/theme.css?v=6">
 <style>
 .selector {{
     display: flex;
@@ -889,5 +889,5 @@ def war_room_home(
         return render_war_room(
             year,
             month,
-            mensaje=f"Error técnico: {exc}",
+            mensaje="Ocurrió un error técnico al cargar War Room. Revisa los registros e inténtalo de nuevo.",
         )

@@ -584,6 +584,14 @@ main,
     max-width: 38ch;
 }
 
+.welcome-card .welcome-subtitle-credit {
+    color: #8492a6;
+}
+
+[data-theme="light"] .welcome-card .welcome-subtitle-credit {
+    color: #334155;
+}
+
 .welcome-cta {
     margin-top: 8px;
     min-width: 180px;
@@ -651,6 +659,24 @@ main,
     text-align: center;
     white-space: nowrap;
     pointer-events: none;
+}
+
+@media (max-width: 560px) {
+    .welcome-shell {
+        padding-bottom: 104px;
+    }
+
+    .welcome-credits {
+        left: 50%;
+        bottom: 48px;
+        transform: translateX(-50%);
+    }
+
+    .welcome-footer {
+        bottom: 14px;
+        max-width: calc(100vw - 24px);
+        white-space: normal;
+    }
 }
 
 h1, h2, h3 {
@@ -1078,6 +1104,85 @@ tbody tr:hover {
     transform: translateY(-1px);
     color: #ffffff;
     outline: none;
+}
+
+/* Tarjeta de acceso directo al Asistente IA · Notebook en Glosario */
+.glossary-notebook-banner {
+    width: 100%;
+    margin-top: 18px;
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    background: linear-gradient(0deg, rgba(139, 92, 246, 0.10), rgba(139, 92, 246, 0.10)), var(--surface);
+    border: 1px solid rgba(139, 92, 246, 0.55);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+
+[data-theme="light"] .glossary-notebook-banner {
+    background: linear-gradient(0deg, rgba(124, 58, 237, 0.08), rgba(124, 58, 237, 0.08)), var(--surface);
+    border: 1px solid rgba(124, 58, 237, 0.40);
+}
+
+.glossary-notebook-copy {
+    display: grid;
+    gap: 4px;
+    flex: 1 1 260px;
+    min-width: 0;
+}
+
+.glossary-notebook-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.glossary-notebook-desc {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+}
+
+.glossary-notebook-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 8px 16px;
+    border-radius: 6px;
+    border: 1px solid #7c3aed;
+    background: #7c3aed;
+    color: #ffffff;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    max-width: 100%;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.glossary-notebook-btn:hover,
+.glossary-notebook-btn:focus-visible {
+    background: #6d28d9;
+    border-color: #6d28d9;
+    transform: translateY(-1px);
+    color: #ffffff;
+    outline: none;
+}
+
+[data-theme="light"] .glossary-notebook-btn {
+    background: #6d28d9;
+    border-color: #6d28d9;
+}
+
+[data-theme="light"] .glossary-notebook-btn:hover,
+[data-theme="light"] .glossary-notebook-btn:focus-visible {
+    background: #5b21b6;
+    border-color: #5b21b6;
 }
 
 /* Pantalla de carga global con efecto borroso */

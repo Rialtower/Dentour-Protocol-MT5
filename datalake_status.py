@@ -13,6 +13,7 @@ from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import HTMLResponse
@@ -27,7 +28,7 @@ _PARTICION = re.compile(r"year=(\d{4})/month=(\d{2})/day=(\d{2})")
 
 def scan_datalake(base_dir: str | Path = DATA_LAKE_DIR) -> dict:
     """Escanea particiones Hive válidas y calcula días presentes y faltantes hasta ayer (UTC)."""
-    hoy = datetime.now(timezone.utc).date()
+    hoy = datetime.now(ZoneInfo("America/Bogota")).date()
     ayer = hoy - timedelta(days=1)
     resultado: dict[str, dict[str, dict]] = {}
 
@@ -115,7 +116,7 @@ def ver_estado(timeframe: str | None = Query(None, max_length=10)) -> HTMLRespon
 <title>Data Lake</title>
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
 <script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
-<link rel="stylesheet" href="/static/theme.css?v=3">
+<link rel="stylesheet" href="/static/theme.css?v=6">
 <style>
 nav.filters{{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}}
 nav.filters a{{padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);text-decoration:none}}

@@ -92,6 +92,8 @@ YOUTUBE_VIDEOS: list[dict[str, str]] = [
 ]
 
 REPOSITORY_URL = "https://REEMPLAZAR_CON_TU_LINK"
+SUPPORT_PHONE_DISPLAY = "+57 3052984361"
+SUPPORT_WHATSAPP_URL = "https://wa.me/573052984361"
 
 _HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com"}
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
@@ -104,6 +106,17 @@ def _valid_https_url(url: str) -> str | None:
     except ValueError:
         return None
     if parsed.scheme != "https" or not parsed.netloc:
+        return None
+    return url.strip()
+
+
+def _valid_whatsapp_url(url: str) -> str | None:
+    """Acepta únicamente enlaces HTTPS al host exacto ``wa.me``."""
+    try:
+        parsed = urlparse(url.strip())
+    except ValueError:
+        return None
+    if parsed.scheme != "https" or parsed.netloc.lower() != "wa.me" or not parsed.path.strip("/"):
         return None
     return url.strip()
 
@@ -235,6 +248,20 @@ def ver_glosario(
         else ""
     )
 
+    support_url = _valid_whatsapp_url(SUPPORT_WHATSAPP_URL)
+    support_banner_html = (
+        f'<section class="glossary-support-banner" aria-label="Soporte técnico por WhatsApp">'
+        f'<div class="glossary-support-copy">'
+        f'<h3 class="glossary-support-title">Soporte técnico</h3>'
+        f'<p class="glossary-support-desc">¿Tienes dudas o algún problema con la plataforma? Escríbenos por WhatsApp al {escape(SUPPORT_PHONE_DISPLAY)}.</p>'
+        f'</div>'
+        f'<a class="glossary-support-btn" href="{escape(support_url, quote=True)}" '
+        f'target="_blank" rel="noopener noreferrer">Abrir WhatsApp &#8599;</a>'
+        f'</section>'
+        if support_url
+        else ""
+    )
+
     return HTMLResponse(f"""<!doctype html>
 <html lang="es">
 <head>
@@ -243,7 +270,7 @@ def ver_glosario(
 <title>Glosario</title>
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
 <script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
-<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/theme.css?v=3">
 <style>
 form{{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}}
 input[type="search"]{{flex:1;min-width:200px}}
@@ -279,7 +306,8 @@ iframe,.empty{{width:100%;aspect-ratio:16/9;border:0;border-radius:8px}}
 <section class="grid">{tarjetas}</section>
 {videos_html}
 {repo_banner_html}
+{support_banner_html}
 </main>
-<script src="/static/theme.js" defer></script>
+<script src="/static/theme.js?v=2" defer></script>
 </body>
 </html>""")

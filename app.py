@@ -524,8 +524,11 @@ def construir_figura(
     fig.update_xaxes(tickformat="%H:%M", hoverformat="%Y-%m-%d %H:%M:%S", range=rango)
     # Aplica tema oscuro, dimensiones, márgenes y botones para alternar sesión/día completo.
     fig.update_layout(template="plotly_dark", height=900, paper_bgcolor="#0d1117",
-        plot_bgcolor="#161b22", margin=dict(l=50, r=20, t=65, b=35), xaxis_rangeslider_visible=False,
-        updatemenus=[dict(type="buttons", direction="right", x=.01, y=1.08, showactive=False,
+        plot_bgcolor="#161b22", margin=dict(l=50, r=20, t=78, b=35), xaxis_rangeslider_visible=False,
+        updatemenus=[dict(type="buttons", direction="right", x=.01, y=1.09, showactive=False,
+            bgcolor="#182235", bordercolor="#334155", borderwidth=1,
+            pad={"r": 8, "t": 2, "b": 4},
+            font=dict(color="#e2e8f0", size=12, family="Inter, system-ui, -apple-system, sans-serif"),
             buttons=[dict(label=sesion.label, method="relayout",
                           args=[{"xaxis.range": rango, "xaxis2.range": rango, "xaxis3.range": rango}]),
                      dict(label="Dia completo", method="relayout",
@@ -546,6 +549,7 @@ def tabla_zonas(dia: date, sesion: SessionWindow) -> str:
     verano = broker.dst() is not None and broker.dst().total_seconds() != 0
     return f"""<div class='tz'>
     <h3>Contraste horario de la sesión seleccionada</h3>
+    <div class="table-scroll">
     <table>
         <thead>
             <tr>
@@ -564,6 +568,7 @@ def tabla_zonas(dia: date, sesion: SessionWindow) -> str:
             </tr>
         </tbody>
     </table>
+    </div>
 </div>"""
 
 
@@ -602,11 +607,16 @@ def _mensaje_error_amigable(exc: Exception, fecha: str) -> str:
 
 
 # Convierte un DataFrame Pandas en una tarjeta HTML. El título se escapa; el cuerpo proviene de datos calculados internamente.
-def _tabla(pdf: pd.DataFrame, titulo: str, *, ayuda_html: str = "") -> str:
+def _tabla(pdf: pd.DataFrame, titulo: str, *, ayuda_html: str = "", extra_class: str = "") -> str:
     # Si no hay filas muestra un mensaje; si existen, redondea y produce una tabla HTML.
-    cuerpo = "<p>Sin eventos para los filtros seleccionados.</p>" if pdf.empty else pdf.round(4).to_html(index=False, classes="data")
+    cuerpo = (
+        "<p>Sin eventos para los filtros seleccionados.</p>"
+        if pdf.empty
+        else f'<div class="table-scroll">{pdf.round(4).to_html(index=False, classes="data")}</div>'
+    )
+    clases = f"card {extra_class}".strip()
     # Envuelve título y tabla en una tarjeta visual.
-    return f"<section class='card'><h3>{html.escape(titulo)}{ayuda_html}</h3>{cuerpo}</section>"
+    return f"<section class='{clases}'><h3>{html.escape(titulo)}{ayuda_html}</h3>{cuerpo}</section>"
 
 
 # Genera una página HTML completa mediante una f-string y la devuelve como respuesta de FastAPI.
@@ -676,7 +686,7 @@ def render(
 
     <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
     <script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
-    <link rel="stylesheet" href="/static/theme.css">
+    <link rel="stylesheet" href="/static/theme.css?v=4">
 
     <style>
         .control-panel {{
@@ -734,6 +744,8 @@ def render(
         .card {{
             background: var(--success-soft);
             border-color: var(--success);
+            min-width: 0;
+            box-sizing: border-box;
         }}
 
         .tz h3,
@@ -755,8 +767,9 @@ def render(
 
         .cards {{
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+            grid-template-columns: minmax(0, 1fr);
             gap: 16px;
+            min-width: 0;
         }}
 
         .module-link.war-room {{
@@ -928,7 +941,7 @@ def render(
         {tarjetas}
     </div>
     </main>
-    <script src="/static/theme.js" defer></script>
+    <script src="/static/theme.js?v=2" defer></script>
 </body>
 </html>"""
 )
@@ -947,17 +960,25 @@ def welcome() -> HTMLResponse:
     <title>Dentour Protocol MT5 v5.11</title>
     <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
     <script>(function(){try{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
-    <link rel="stylesheet" href="/static/theme.css">
+    <link rel="stylesheet" href="/static/theme.css?v=3">
 </head>
 <body>
     <main class="welcome-shell">
         <button type="button" class="theme-toggle welcome-toggle" data-theme-toggle></button>
-        <section class="welcome-card">
-            <img src="/static/favicon.ico" alt="Dentour Protocol" class="welcome-logo">
-            <h1>Dentour Protocol MT5 v5.11</h1>
-            <p>Análisis de mercado, monitoreo de datos históricos y aprendizaje en un solo lugar.</p>
-            <a href="/" class="btn primary welcome-cta">Continuar</a>
-        </section>
+        <div class="welcome-stack">
+            <section class="welcome-card">
+                <img src="/static/favicon.ico" alt="Dentour Protocol" class="welcome-logo">
+                <h1>Dentour Protocol MT5 v5.11</h1>
+                <p>Análisis de mercado, monitoreo de datos históricos y aprendizaje en un solo lugar.</p>
+                <a href="/" class="btn primary welcome-cta">Continuar</a>
+            </section>
+
+            <aside class="welcome-quote-border" aria-label="Frase destacada de Dentour Protocol">
+                <div class="welcome-quote-inner">
+                    <p class="welcome-quote-text">&ldquo;Donde el ojo ve azar, el patrón lee la realidad. Dentour es el momento en que dejas de adivinar y empiezas a ver&rdquo;</p>
+                </div>
+            </aside>
+        </div>
         <details class="welcome-credits">
             <summary>Créditos</summary>
             <ul>
@@ -968,7 +989,7 @@ def welcome() -> HTMLResponse:
         </details>
         <footer class="welcome-footer">Rialtower Productions 2027 Copyright</footer>
     </main>
-    <script src="/static/theme.js" defer></script>
+    <script src="/static/theme.js?v=2" defer></script>
 </body>
 </html>""")
 
@@ -1134,6 +1155,7 @@ def analizar(
                     _ayuda_glosario("OR15", "Máximo y mínimo de los primeros 15 o 30 minutos de la sesión.")
                     + _ayuda_glosario("VWAP", "Precio promedio ponderado por volumen de la sesión.")
                 ),
+                extra_class="card-wide",
             )
             + _tabla(
                 detectar_barridos(m1, firmados, sesion),

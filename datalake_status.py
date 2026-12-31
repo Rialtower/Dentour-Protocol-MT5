@@ -115,7 +115,7 @@ def ver_estado(timeframe: str | None = Query(None, max_length=10)) -> HTMLRespon
 <title>Data Lake</title>
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
 <script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
-<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/theme.css?v=3">
 <style>
 nav.filters{{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}}
 nav.filters a{{padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);text-decoration:none}}
@@ -150,6 +150,6 @@ i{{display:inline-block;min-width:24px;margin:2px;padding:2px 5px;border-radius:
 <section class="grid">{resumen}</section>
 {detalle}
 </main>
-<script src="/static/theme.js" defer></script>
+<script src="/static/theme.js?v=2" defer></script>
 </body>
 </html>""")

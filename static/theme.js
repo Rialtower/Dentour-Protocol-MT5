@@ -24,6 +24,10 @@
         var box = document.createElement("div");
         box.className = "loading-box";
 
+        var brand = document.createElement("p");
+        brand.className = "loading-brand";
+        brand.textContent = "Dentour Protocol";
+
         var icon = document.createElement("img");
         icon.src = "/static/loading-icon.png";
         icon.alt = "Cargando";
@@ -33,8 +37,14 @@
         text.className = "loading-text";
         text.textContent = "Cargando…";
 
+        var credit = document.createElement("p");
+        credit.className = "loading-credit";
+        credit.textContent = "Rialtower Productions";
+
+        box.appendChild(brand);
         box.appendChild(icon);
         box.appendChild(text);
+        box.appendChild(credit);
         overlay.appendChild(box);
         document.body.appendChild(overlay);
         return overlay;

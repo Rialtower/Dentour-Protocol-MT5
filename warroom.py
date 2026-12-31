@@ -723,7 +723,7 @@ def render_war_room(
 <title>War Room | Dentour Protocol MT5</title>
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
 <script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
-<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/theme.css?v=3">
 <style>
 .selector {{
     display: flex;
@@ -781,7 +781,7 @@ article strong {{ font-size: 1.25rem; color: var(--accent); }}
 {grafico}
 {analitica_html}
 </main>
-<script src="/static/theme.js" defer></script>
+<script src="/static/theme.js?v=2" defer></script>
 </body>
 </html>"""
     )

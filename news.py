@@ -270,7 +270,7 @@ def _render(resumen: dict, inicio: date, fin: date) -> str:
 <title>{escape(titulo)}</title>
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=2">
 <script>(function(){{try{{var t=localStorage.getItem("dentour-theme")||"dark";document.documentElement.setAttribute("data-theme",t);}}catch(e){{}}}})();</script>
-<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/theme.css?v=3">
 <style>
 .card{{margin-top:12px}}
 .card small,.card strong,.card span{{display:block}}
@@ -304,7 +304,7 @@ li{{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px s
 <p title="{escape(OPERATING_TIMEZONE)}">{escape(inicio.isoformat())} → {escape(fin.isoformat())} · Hora Colombia</p>
 {cuerpo}
 </main>
-<script src="/static/theme.js" defer></script>
+<script src="/static/theme.js?v=2" defer></script>
 </body>
 </html>"""
 
